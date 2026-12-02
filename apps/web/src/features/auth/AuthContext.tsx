@@ -1,18 +1,41 @@
-import type { LoginResponse, UserDto } from '@tracker/shared';
+import { RefreshResponseSchema, type UserDto, UserDtoSchema } from '@tracker/shared';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { logoutSession, restoreSession } from './authApi.js';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
+
+export interface AuthSession {
+  accessToken: string;
+  user?: UserDto | null;
+}
 
 interface AuthContextValue {
   status: AuthStatus;
   accessToken: string | null;
   user: UserDto | null;
-  setSession: (session: LoginResponse) => void;
+  setSession: (session: AuthSession) => void;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+async function fetchCurrentUser(accessToken: string, signal?: AbortSignal): Promise<UserDto | null> {
+  try {
+    const response = await fetch('/api/auth/me', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal,
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const body = (await response.json().catch(() => null)) as { user?: unknown } | unknown;
+    const candidate =
+      body && typeof body === 'object' && 'user' in body ? (body as { user: unknown }).user : body;
+    const parsed = UserDtoSchema.safeParse(candidate);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -34,27 +57,69 @@ export function AuthProvider({
       return;
     }
 
-    let disposed = false;
-    void restoreSession().then((session) => {
-      if (disposed) return;
-      setAccessToken(session?.accessToken ?? null);
-      setUser(session?.user ?? null);
-      setStatus(session ? 'authenticated' : 'unauthenticated');
-    });
+    const controller = new AbortController();
+
+    async function restoreSession() {
+      try {
+        const response = await fetch('/api/auth/refresh', {
+          method: 'POST',
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+
+        if (!response.ok) {
+          setAccessToken(null);
+          setUser(null);
+          setStatus('unauthenticated');
+          return;
+        }
+
+        const parsed = RefreshResponseSchema.safeParse(await response.json().catch(() => null));
+        if (!parsed.success) {
+          setAccessToken(null);
+          setUser(null);
+          setStatus('unauthenticated');
+          return;
+        }
+
+        const nextUser = await fetchCurrentUser(parsed.data.accessToken, controller.signal);
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setAccessToken(parsed.data.accessToken);
+        setUser(nextUser);
+        setStatus('authenticated');
+      } catch {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setAccessToken(null);
+        setUser(null);
+        setStatus('unauthenticated');
+      }
+    }
+
+    void restoreSession();
+
     return () => {
-      disposed = true;
+      controller.abort();
     };
   }, [initialStatus]);
 
-  const setSession = useCallback((session: LoginResponse) => {
+  const setSession = useCallback((session: AuthSession) => {
     setAccessToken(session.accessToken);
-    setUser(session.user);
+    setUser(session.user ?? null);
     setStatus('authenticated');
   }, []);
 
   const logout = useCallback(async () => {
     try {
-      await logoutSession();
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      });
     } catch {
       // Clear local session even if the logout endpoint is unavailable.
     } finally {
@@ -62,7 +127,7 @@ export function AuthProvider({
       setUser(null);
       setStatus('unauthenticated');
     }
-  }, []);
+  }, [accessToken]);
 
   return (
     <AuthContext.Provider value={{ status, accessToken, user, setSession, logout }}>

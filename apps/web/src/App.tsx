@@ -1,13 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import type { UserDto } from '@tracker/shared';
+import { HealthResponseSchema, type UserDto } from '@tracker/shared';
 import { BookOpen, Loader2, LogOut, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { getHealth } from './api/healthApi.js';
-import { loginAccount } from './features/auth/authApi.js';
 import { AuthProvider, type AuthStatus, useAuth } from './features/auth/AuthContext.js';
 import { LoginForm } from './features/auth/LoginForm.js';
 import { RegisterForm } from './features/auth/RegisterForm.js';
-import { registerAccount } from './features/auth/registerApi.js';
 
 const healthStatus = {
   pending: 'Проверяем подключение…',
@@ -61,7 +58,14 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   const health = useQuery({
     queryKey: ['health'],
     retry: 1,
-    queryFn: ({ signal }) => getHealth(signal),
+    queryFn: async ({ signal }) => {
+      const response = await fetch('/api/health', { signal });
+      if (!response.ok) {
+        throw new Error('Сервис недоступен');
+      }
+
+      return HealthResponseSchema.parse(await response.json());
+    },
   });
 
   const navigate = useCallback((nextPath: string, options?: { replace?: boolean }) => {
@@ -114,21 +118,21 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   } else if (path === '/register') {
     pageContent = (
       <RegisterForm
-        register={registerAccount}
         onNavigateLogin={() => navigate('/login')}
         onSuccess={(payload) => {
-          setSession(payload);
-          navigate('/', { replace: true });
+          if (payload.accessToken) {
+            setSession({ accessToken: payload.accessToken, user: payload.user });
+            navigate('/', { replace: true });
+          }
         }}
       />
     );
   } else {
     pageContent = (
       <LoginForm
-        login={loginAccount}
         onNavigateRegister={() => navigate('/register')}
         onSuccess={(payload) => {
-          setSession(payload);
+          setSession({ accessToken: payload.accessToken, user: payload.user });
           navigate('/', { replace: true });
         }}
       />
@@ -148,7 +152,6 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           <a
             href="/"
             onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               navigate(status === 'authenticated' ? '/' : '/login');
             }}

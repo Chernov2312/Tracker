@@ -1,24 +1,61 @@
 import { useMutation } from '@tanstack/react-query';
-import type { LoginInput, LoginResponse } from '@tracker/shared';
+import type { UserDto } from '@tracker/shared';
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { type LoginFieldErrors, type LoginFormValues, validateLoginForm } from './loginValidation.js';
-import type { LoginAccount, LoginFailure } from './authApi.js';
+
+export interface LoginSuccessPayload {
+  user?: UserDto;
+  accessToken: string;
+}
 
 interface LoginFormProps {
-  login: LoginAccount;
-  onSuccess?: (payload: LoginResponse) => void;
+  onSuccess?: (payload: LoginSuccessPayload) => void;
   onNavigateRegister?: () => void;
 }
 
-const API_ERROR_MESSAGES: Record<LoginFailure, string> = {
+const API_ERROR_MESSAGES: Record<string, string> = {
   INVALID_CREDENTIALS: 'Неверная электронная почта или пароль',
   INVALID_INPUT: 'Проверьте корректность электронной почты и пароля',
-  INVALID_RESPONSE: 'Некорректный ответ сервера',
-  REQUEST_FAILED: 'Не удалось выполнить вход. Попробуйте ещё раз.',
 };
 
-export function LoginForm({ login, onSuccess, onNavigateRegister }: LoginFormProps) {
+async function submitLogin(input: {
+  email: string;
+  password: string;
+}): Promise<LoginSuccessPayload> {
+  const response = await fetch('/api/auth/login', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+
+  const body = (await response.json().catch(() => null)) as
+    | { code?: string; user?: UserDto; accessToken?: string }
+    | null;
+
+  if (!response.ok) {
+    const mapped = body?.code ? API_ERROR_MESSAGES[body.code] : undefined;
+    if (mapped) {
+      throw new Error(mapped);
+    }
+    if (response.status === 401) {
+      throw new Error(API_ERROR_MESSAGES.INVALID_CREDENTIALS);
+    }
+    throw new Error('Не удалось выполнить вход. Попробуйте ещё раз.');
+  }
+
+  if (!body?.accessToken) {
+    throw new Error('Некорректный ответ сервера');
+  }
+
+  return {
+    user: body.user,
+    accessToken: body.accessToken,
+  };
+}
+
+export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
   const [values, setValues] = useState<LoginFormValues>({
     email: '',
     password: '',
@@ -31,11 +68,7 @@ export function LoginForm({ login, onSuccess, onNavigateRegister }: LoginFormPro
   const [showPassword, setShowPassword] = useState(false);
 
   const mutation = useMutation({
-    mutationFn: async (input: LoginInput) => {
-      const result = await login(input);
-      if (!result.success) throw new Error(API_ERROR_MESSAGES[result.code]);
-      return result.data;
-    },
+    mutationFn: submitLogin,
     onSuccess: (payload) => {
       onSuccess?.(payload);
     },
@@ -102,7 +135,6 @@ export function LoginForm({ login, onSuccess, onNavigateRegister }: LoginFormPro
               name="email"
               type="email"
               autoComplete="email"
-              spellCheck={false}
               placeholder="student@nsu.ru"
               value={values.email}
               onChange={(event) => updateField('email', event.target.value)}
@@ -191,7 +223,6 @@ export function LoginForm({ login, onSuccess, onNavigateRegister }: LoginFormPro
           <a
             href="/register"
             onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
               onNavigateRegister();
             }}
