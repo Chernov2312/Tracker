@@ -20,6 +20,7 @@ export interface RegisterSuccessPayload {
 
 interface RegisterFormProps {
   onSuccess?: (payload: RegisterSuccessPayload) => void;
+  onNavigateLogin?: () => void;
 }
 
 const API_ERROR_MESSAGES: Record<string, string> = {
@@ -33,6 +34,7 @@ async function submitRegistration(input: {
 }): Promise<RegisterSuccessPayload> {
   const response = await fetch('/api/auth/register', {
     method: 'POST',
+    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
@@ -62,7 +64,7 @@ async function submitRegistration(input: {
   };
 }
 
-export function RegisterForm({ onSuccess }: RegisterFormProps) {
+export function RegisterForm({ onSuccess, onNavigateLogin }: RegisterFormProps) {
   const [values, setValues] = useState<RegisterFormValues>({
     email: '',
     password: '',
@@ -287,6 +289,22 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
           {mutation.isPending ? 'Создание аккаунта…' : 'Создать аккаунт'}
         </button>
       </form>
+
+      {onNavigateLogin && (
+        <p className="mt-5 text-center text-xs text-zinc-500">
+          Уже есть аккаунт?{' '}
+          <a
+            href="/login"
+            onClick={(event) => {
+              event.preventDefault();
+              onNavigateLogin();
+            }}
+            className="font-medium text-zinc-950 underline underline-offset-4 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+          >
+            Войти
+          </a>
+        </p>
+      )}
     </section>
   );
 }
