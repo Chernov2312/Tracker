@@ -35,3 +35,11 @@ npm run typecheck
 npm run build
 npm test
 ```
+
+Для интеграционных тестов запустите Docker с поддержкой Linux-контейнеров:
+
+```sh
+npm run test:integration
+```
+
+Набор поднимает временный PostgreSQL 17 через Testcontainers, применяет миграции Drizzle и удаляет контейнер после прогона. Адрес тестовой БД определяется автоматически.
