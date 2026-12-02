@@ -24,3 +24,8 @@ data/
 .DS_Store
 .vscode/
 .idea/
+
+# Local team files
+/.agents/
+/sfera-mcp/
+/TEAM-GUIDE.md
