@@ -6,7 +6,7 @@
 
 - Язык: строго TypeScript (и бэкенд, и фронтенд в одном монолите).
 - Менеджер пакетов: `npm` (workspaces: `apps/api`, `apps/web`, `packages/shared`).
-- Бэкенд: Node.js + Hono + Zod + Drizzle ORM + SQLite (локально или в Docker Compose; при необходимости миграции на PostgreSQL конфиг Drizzle меняется без переписывания запросов).
+- Бэкенд: Node.js + Hono + Zod + Drizzle ORM + PostgreSQL (локально или в Docker Compose).
 - Фронтенд: React + Vite + Tailwind CSS v4 + shadcn/ui (Zinc) + TanStack Query + `lucide-react`.
 - Тесты: `vitest`.
 - Дизайн-система и визуальный ориентир стилей: [DESIGN.md](DESIGN.md) и [design-prototypes/shadcn-notion.html](design-prototypes/shadcn-notion.html) (пример стилей/компонентов, не UX-спека).

@@ -2,6 +2,9 @@
 node_modules/
 dist/
 build/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
 
 # Environment & secrets
 .env
@@ -21,3 +24,8 @@ data/
 .DS_Store
 .vscode/
 .idea/
+
+# Local team files
+/.agents/
+/sfera-mcp/
+/TEAM-GUIDE.md

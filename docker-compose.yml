@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tracker_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-tracker}
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build: .
+    command: npm run start -w @tracker/api
+    environment:
+      PORT: ${PORT:-3001}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD:-tracker_dev}@db:5432/${POSTGRES_DB:-tracker}
+    ports:
+      - '127.0.0.1:${PORT:-3001}:${PORT:-3001}'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, 'fetch("http://127.0.0.1:" + process.env.PORT + "/api/health").then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  web:
+    build: .
+    command: npm run dev -w @tracker/web -- --host 0.0.0.0
+    environment:
+      API_PROXY_TARGET: http://api:${PORT:-3001}
+    ports:
+      - '127.0.0.1:5173:5173'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

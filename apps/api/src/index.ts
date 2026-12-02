@@ -1,0 +1,15 @@
+import { serve } from '@hono/node-server';
+import { createApp } from './app.js';
+import { createDb, migrateDb } from './db/index.js';
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error('DATABASE_URL is required');
+}
+
+const db = createDb(databaseUrl);
+await migrateDb(db);
+
+serve({ fetch: createApp().fetch, port: Number(process.env.PORT ?? 3001) }, ({ port }) => {
+  console.log(`API listening on port ${port}`);
+});
