@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>shadcn/ui + Notion — Трекер сессии</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            border: '#e4e4e7',
+            input: '#e4e4e7',
+            ring: '#18181b',
+            background: '#ffffff',
+            foreground: '#09090b',
+            muted: { DEFAULT: '#f4f4f5', foreground: '#71717a' },
+            accent: { DEFAULT: '#f4f4f5', foreground: '#18181b' },
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    body { font-family: 'Inter', -apple-system, sans-serif; color: #09090b; background: #ffffff; -webkit-font-smoothing: antialiased; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    .spring-bar { transition: width 460ms var(--spring); }
+    .spring-btn { transition: transform 160ms var(--spring), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease; }
+    .spring-btn:active { transform: scale(0.96); }
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(6px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .animate-enter { animation: popIn 220ms var(--ease-out) both; }
+  </style>
+</head>
+<body class="min-h-screen bg-white text-zinc-950">
+
+  <!-- Notion-style Topbar -->
+  <header class="sticky top-0 z-30 h-12 border-b border-zinc-200 bg-white/95 backdrop-blur px-4 sm:px-6 flex items-center justify-between">
+    <div class="flex items-center gap-1.5 text-sm min-w-0" id="breadcrumbs"></div>
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="relative" id="examMenuWrap">
+        <button onclick="toggleExamMenu(event)" class="spring-btn inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950">
+          <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5"></i>
+          <span>Предметы</span>
+        </button>
+        <div id="examMenu" class="hidden absolute right-0 mt-1.5 w-64 rounded-lg border border-zinc-200 bg-white shadow-lg p-1 z-40 animate-enter"></div>
+      </div>
+      <button onclick="openModal()" class="spring-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>Новый экзамен</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Centered Notion/shadcn Container -->
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10" id="app"></main>
+
+  <!-- shadcn Dialog: Create Exam -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] items-center justify-center p-4">
+    <div class="w-full max-w-lg rounded-xl border border-zinc-200 bg-white p-6 shadow-xl animate-enter">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-base font-semibold text-zinc-950">Создать экзамен</h2>
+          <p class="text-xs text-zinc-500 mt-0.5">Вставьте список билетов — нумерация очистится автоматически.</p>
+        </div>
+        <button onclick="closeModal()" class="h-7 w-7 rounded-md inline-flex items-center justify-center text-zinc-500 hover:bg-zinc-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-zinc-700 mb-1">Название предмета</label>
+            <input id="newTitle" type="text" placeholder="Например: Линейная алгебра" class="w-full h-9 px-3 rounded-md border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-zinc-700 mb-1">Дата экзамена</label>
+            <input id="newDate" type="date" value="2026-12-15" class="w-full h-9 px-2.5 rounded-md border border-zinc-200 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-700 mb-1">Список билетов</label>
+          <textarea id="newRaw" rows="5" oninput="updateParseCount()" class="w-full p-2.5 rounded-md border border-zinc-200 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400">1. Матрицы и операции над ними
+2) Определитель матрицы и его свойства
+- Метод Гаусса решения СЛАУ</textarea>
+        </div>
+        <div class="flex items-center justify-between pt-2">
+          <span id="parseCount" class="mono text-xs text-zinc-500">Распознано билетов: 3</span>
+          <div class="flex gap-2">
+            <button onclick="closeModal()" class="h-8 px-3 rounded-md border border-zinc-200 text-xs font-medium hover:bg-zinc-50">Отмена</button>
+            <button onclick="createExam()" class="h-8 px-3.5 rounded-md bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800">Создать</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STATUS_META = {
+      not_started: { label: 'Не начат', dot: 'bg-zinc-300', badge: 'bg-zinc-100 text-zinc-700 border-zinc-200' },
+      in_progress: { label: 'В работе', dot: 'bg-blue-500', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+      repeat:      { label: 'Повторить', dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+      done:        { label: 'Готов', dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+    };
+    const ORDER = ['not_started', 'in_progress', 'repeat', 'done'];
+
+    const state = {
+      activeExamId: 'ex-1',
+      activeTicketId: null,
+      openPopoverTicketId: null,
+      filter: 'all',
+      view: 'list',
+      search: '',
+      exams: [
+        {
+          id: 'ex-1',
+          title: 'Математический анализ',
+          examDate: '2026-12-05',
+          daysLeft: 4,
+          tickets: [
+            {
+              id: 't1', title: 'Числовые последовательности и предел последовательности', status: 'done',
+              summary: 'Число A называется пределом последовательности {xₙ}, если для любого ε > 0 существует номер N такой, что для всех n > N выполняется |xₙ − A| < ε.',
+              formula: '∀ε > 0 ∃N ∈ ℕ : ∀n > N ⇒ |xₙ − A| < ε',
+              qa: [
+                { q: 'Может ли сходящаяся последовательность иметь два разных предела?', a: 'Нет. Предел сходящейся последовательности единственен (доказывается от противного через выбор ε = |A − B| / 2).' },
+                { q: 'Любая ли ограниченная последовательность сходится?', a: 'Нет (пример: xₙ = (−1)ⁿ). Сходится всякая монотонная и ограниченная (теорема Вейерштрасса).' }
+              ],
+              notes: 'Повторить критерий Коши перед сном.'
+            },
+            {
+              id: 't2', title: 'Предел функции в точке. Первый и второй замечательные пределы', status: 'done',
+              summary: 'Два базовых предела для раскрытия неопределённостей [0/0] и [1^∞].',
+              formula: 'lim(x→0) sin(x)/x = 1   |   lim(x→∞) (1 + 1/x)ˣ = e',
+              qa: [{ q: 'Идея доказательства первого замечательного предела?', a: 'Геометрическое неравенство площадей на единичной окружности: sin(x) < x < tg(x).' }],
+              notes: ''
+            },
+            {
+              id: 't3', title: 'Непрерывность функции. Точки разрыва и их классификация', status: 'done',
+              summary: 'Функция непрерывна в x₀, если односторонние пределы равны f(x₀). Разрывы: устранимый, скачок (1-й род) и бесконечный/существенный (2-й род).',
+              formula: 'lim(x→x₀⁻) f(x) = lim(x→x₀⁺) f(x) = f(x₀)',
+              qa: [], notes: ''
+            },
+            {
+              id: 't4', title: 'Производная и дифференциал функции, геометрический смысл', status: 'repeat',
+              summary: 'Производная — предел отношения Δy/Δx при Δx → 0. Геометрически f\'(x₀) — угловой коэффициент касательной. Дифференциал df = f\'(x₀)dx — главная линейная часть приращения.',
+              formula: 'f\'(x₀) = lim(Δx→0) Δy/Δx   |   df(x₀) = f\'(x₀)·dx',
+              qa: [
+                { q: 'Дифференцируемость vs непрерывность?', a: 'Дифференцируемость влечёт непрерывность. Обратное неверно: f(x) = |x| непрерывна в 0, но не дифференцируема.' }
+              ],
+              notes: 'Выписать уравнение касательной и нормали.'
+            },
+            {
+              id: 't5', title: 'Теоремы Ролля, Лагранжа и Коши о средних значениях', status: 'repeat',
+              summary: 'Теорема Лагранжа гарантирует точку c ∈ (a, b), где касательная параллельна хорде.',
+              formula: 'f(b) − f(a) = f\'(c)·(b − a),  c ∈ (a, b)',
+              qa: [{ q: 'Три условия теоремы Ролля?', a: 'Непрерывность на [a,b], дифференцируемость на (a,b), f(a) = f(b).' }],
+              notes: ''
+            },
+            {
+              id: 't6', title: 'Формула Тейлора с остаточным членом в форме Пеано и Лагранжа', status: 'in_progress',
+              summary: 'Приближение функции многочленом степени n в окрестности точки x₀.',
+              formula: 'f(x) = Σ [f⁽ᵏ⁾(x₀)/k!]·(x−x₀)ᵏ + Rₙ(x)',
+              qa: [], notes: ''
+            },
+            {
+              id: 't7', title: 'Неопределённый интеграл. Замена переменной и по частям', status: 'in_progress',
+              summary: 'Совокупность всех первообразных функции.',
+              formula: '∫ u dv = u·v − ∫ v du',
+              qa: [], notes: ''
+            },
+            {
+              id: 't8', title: 'Определённый интеграл Римана. Формула Ньютона–Лейбница', status: 'not_started',
+              summary: 'Предел интегральных сумм при стремлении мелкости разбиения к нулю.',
+              formula: '∫ₐᵇ f(x) dx = F(b) − F(a)',
+              qa: [], notes: ''
+            }
+          ]
+        },
+        {
+          id: 'ex-2',
+          title: 'Базы данных',
+          examDate: '2026-12-10',
+          daysLeft: 9,
+          tickets: [
+            { id: 'b1', title: 'Реляционная модель данных. Ключи и целостность', status: 'done', summary: 'Табличное представление, PK и FK.', formula: 'PK (NOT NULL, UNIQUE) | FK → REFERENCES', qa: [], notes: '' },
+            { id: 'b2', title: 'Нормальные формы: 1NF, 2NF, 3NF, BCNF', status: 'done', summary: 'Устранение избыточности и аномалий.', formula: '1NF → 2NF → 3NF → BCNF', qa: [], notes: '' },
+            { id: 'b3', title: 'ACID и уровни изоляции транзакций в SQL', status: 'repeat', summary: 'Atomicity, Consistency, Isolation, Durability.', formula: 'Read Committed → Repeatable Read → Serializable', qa: [], notes: '' }
+          ]
+        }
+      ]
+    };
+
+    function parseTickets(raw) {
+      return raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+        .map(s => s.replace(/^(\d+[\.\)\-]\s*|[\-\*]\s+)/, '').trim()).filter(Boolean);
+    }
+
+    function render() {
+      const ex = state.exams.find(e => e.id === state.activeExamId);
+      renderBreadcrumbs(ex);
+      renderExamMenu(ex);
+      if (state.activeTicketId) renderTicketView(ex);
+      else renderExamView(ex);
+      lucide.createIcons();
+    }
+
+    function renderBreadcrumbs(ex) {
+      const bc = document.getElementById('breadcrumbs');
+      if (state.activeTicketId) {
+        const idx = ex.tickets.findIndex(t => t.id === state.activeTicketId);
+        bc.innerHTML = `
+          <button onclick="closeTicket()" class="inline-flex items-center gap-1.5 text-zinc-500 hover:text-zinc-950 font-medium">
+            <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+            <span>Сессия</span>
+          </button>
+          <span class="text-zinc-300">/</span>
+          <button onclick="closeTicket()" class="text-zinc-500 hover:text-zinc-950 truncate max-w-[160px] sm:max-w-none">${ex.title}</button>
+          <span class="text-zinc-300">/</span>
+          <span class="mono text-xs font-medium text-zinc-950 bg-zinc-100 px-1.5 py-0.5 rounded">#${String(idx + 1).padStart(2, '0')}</span>
+        `;
+      } else {
+        bc.innerHTML = `
+          <span class="inline-flex items-center gap-1.5 text-zinc-500 font-medium">
+            <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+            <span>Сессия</span>
+          </span>
+          <span class="text-zinc-300">/</span>
+          <span class="font-medium text-zinc-950 truncate">${ex.title}</span>
+        `;
+      }
+    }
+
+    function renderExamMenu(activeEx) {
+      document.getElementById('examMenu').innerHTML = state.exams.map(item => {
+        const done = item.tickets.filter(t => t.status === 'done').length;
+        const pct = item.tickets.length ? Math.round((done / item.tickets.length) * 100) : 0;
+        const isCurrent = item.id === activeEx.id;
+        return `
+          <button onclick="selectExam('${item.id}')" class="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-left text-xs hover:bg-zinc-100 ${isCurrent ? 'bg-zinc-100 font-medium text-zinc-950' : 'text-zinc-700'}">
+            <span class="truncate pr-2">${item.title}</span>
+            <span class="mono text-[11px] text-zinc-500 shrink-0">${pct}% · ${item.daysLeft}д</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderExamView(ex) {
+      const counts = { not_started: 0, in_progress: 0, repeat: 0, done: 0 };
+      ex.tickets.forEach(t => counts[t.status]++);
+      const total = ex.tickets.length;
+      const pct = total ? Math.round((counts.done / total) * 100) : 0;
+
+      const items = ex.tickets
+        .map((t, i) => ({ ...t, num: i + 1 }))
+        .filter(t => state.filter === 'all' || t.status === state.filter)
+        .filter(t => t.title.toLowerCase().includes(state.search.toLowerCase()) || String(t.num).includes(state.search));
+
+      document.getElementById('app').innerHTML = `
+        <!-- Notion Page Header + Properties -->
+        <div class="mb-8">
+          <h1 class="text-3xl font-bold tracking-tight text-zinc-950 mb-5">${ex.title}</h1>
+
+          <div class="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-y-2.5 text-sm border-y border-zinc-200 py-3.5">
+            <div class="flex items-center gap-2 text-zinc-500 text-xs">
+              <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+              <span>Дата экзамена</span>
+            </div>
+            <div class="flex items-center gap-2.5 text-xs">
+              <span class="mono text-zinc-900 font-medium">${ex.examDate}</span>
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${ex.daysLeft <= 5 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-zinc-100 text-zinc-600'}">
+                Осталось ${ex.daysLeft} дн.
+              </span>
+            </div>
+
+            <div class="flex items-center gap-2 text-zinc-500 text-xs">
+              <i data-lucide="bar-chart-2" class="w-3.5 h-3.5"></i>
+              <span>Готовность</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="w-40 h-2 rounded-full bg-zinc-100 overflow-hidden">
+                <div class="h-full bg-zinc-900 spring-bar" style="width: ${pct}%"></div>
+              </div>
+              <span class="mono text-xs text-zinc-600"><strong class="text-zinc-950">${pct}%</strong> (${counts.done}/${total})</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- shadcn Toolbar -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div class="inline-flex items-center gap-1 bg-zinc-100 p-1 rounded-lg self-start">
+            ${[
+              ['all', `Все (${total})`],
+              ['repeat', `Повторить (${counts.repeat})`],
+              ['in_progress', `В работе (${counts.in_progress})`],
+              ['done', `Готов (${counts.done})`]
+            ].map(([k, lbl]) => `
+              <button onclick="setFilter('${k}')" class="px-2.5 py-1 rounded-md text-xs font-medium transition-all ${state.filter === k ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-600 hover:text-zinc-950'}">${lbl}</button>
+            `).join('')}
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="relative flex-1 sm:w-52">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="searchInput" type="search" value="${state.search}" oninput="onSearch(this.value)" placeholder="Поиск (/)" class="w-full h-8 pl-8 pr-2.5 rounded-md border border-zinc-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400" />
+            </div>
+            <div class="inline-flex bg-zinc-100 p-0.5 rounded-md border border-zinc-200/60">
+              <button onclick="setView('list')" class="h-7 px-2 rounded text-xs font-medium inline-flex items-center gap-1 ${state.view === 'list' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-500'}">
+                <i data-lucide="list" class="w-3.5 h-3.5"></i>
+              </button>
+              <button onclick="setView('matrix')" class="h-7 px-2 rounded text-xs font-medium inline-flex items-center gap-1 ${state.view === 'matrix' ? 'bg-white text-zinc-950 shadow-sm' : 'text-zinc-500'}">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notion Database List / Grid -->
+        ${!items.length
+          ? `<div class="border border-dashed border-zinc-200 rounded-xl py-12 text-center text-sm text-zinc-500">Билеты по фильтру не найдены</div>`
+          : state.view === 'matrix'
+            ? `<div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                ${items.map(t => {
+                  const m = STATUS_META[t.status];
+                  return `
+                    <button onclick="openTicket('${t.id}')" class="spring-btn group text-left p-3 rounded-lg border border-zinc-200 hover:border-zinc-400 bg-white flex flex-col justify-between gap-3 min-h-[100px]">
+                      <div class="flex items-center justify-between w-full">
+                        <span class="mono text-[11px] text-zinc-400">#${String(t.num).padStart(2, '0')}</span>
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10.5px] font-medium border ${m.badge}">
+                          <span class="w-1.5 h-1.5 rounded-full ${m.dot}"></span>
+                          ${m.label}
+                        </span>
+                      </div>
+                      <div class="text-xs font-medium text-zinc-900 line-clamp-2 group-hover:underline">${t.title}</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>`
+            : `<div class="rounded-lg border border-zinc-200 bg-white divide-y divide-zinc-100">
+                ${items.map(t => {
+                  const m = STATUS_META[t.status];
+                  const popOpen = state.openPopoverTicketId === t.id;
+                  return `
+                    <div onclick="openTicket('${t.id}')" class="group flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-zinc-50/80 cursor-pointer transition-colors">
+                      <div class="flex items-baseline gap-3 min-w-0">
+                        <span class="mono text-xs text-zinc-400 shrink-0">#${String(t.num).padStart(2, '0')}</span>
+                        <span class="text-sm text-zinc-900 truncate group-hover:underline decoration-zinc-300 underline-offset-4 ${t.status === 'done' ? 'line-through text-zinc-400' : ''}">${t.title}</span>
+                      </div>
+
+                      <div class="relative shrink-0" onclick="event.stopPropagation()">
+                        <button onclick="togglePopover('${t.id}')" class="spring-btn inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs font-medium ${m.badge} hover:opacity-90">
+                          <span class="w-1.5 h-1.5 rounded-full ${m.dot}"></span>
+                          <span>${m.label}</span>
+                          <i data-lucide="chevron-down" class="w-3 h-3 opacity-60"></i>
+                        </button>
+                        ${popOpen ? `
+                          <div class="absolute right-0 mt-1 w-40 rounded-lg border border-zinc-200 bg-white shadow-lg p-1 z-30 animate-enter">
+                            ${ORDER.map(k => `
+                              <button onclick="setTicketStatus('${t.id}', '${k}'); togglePopover(null);" class="w-full flex items-center justify-between px-2 py-1.5 rounded text-xs text-zinc-700 hover:bg-zinc-100">
+                                <span class="flex items-center gap-2">
+                                  <span class="w-2 h-2 rounded-full ${STATUS_META[k].dot}"></span>
+                                  <span>${STATUS_META[k].label}</span>
+                                </span>
+                                ${t.status === k ? `<i data-lucide="check" class="w-3.5 h-3.5 text-zinc-900"></i>` : ''}
+                              </button>
+                            `).join('')}
+                          </div>
+                        ` : ''}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`
+        }
+      `;
+    }
+
+    function renderTicketView(ex) {
+      const idx = ex.tickets.findIndex(t => t.id === state.activeTicketId);
+      const t = ex.tickets[idx];
+      const prev = idx > 0 ? ex.tickets[idx - 1] : null;
+      const next = idx < ex.tickets.length - 1 ? ex.tickets[idx + 1] : null;
+      const num = String(idx + 1).padStart(2, '0');
+
+      document.getElementById('app').innerHTML = `
+        <div class="max-w-2xl mx-auto animate-enter">
+          <div class="flex items-center justify-between mb-6">
+            <button onclick="closeTicket()" class="spring-btn inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-950">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+              <span>Назад к списку</span>
+            </button>
+            <div class="flex items-center gap-1.5">
+              <button ${prev ? '' : 'disabled'} onclick="openTicket('${prev ? prev.id : ''}')" class="spring-btn h-7 px-2.5 rounded-md border border-zinc-200 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40">← Пред.</button>
+              <button ${next ? '' : 'disabled'} onclick="openTicket('${next ? next.id : ''}')" class="spring-btn h-7 px-2.5 rounded-md border border-zinc-200 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40">След. →</button>
+            </div>
+          </div>
+
+          <!-- Notion Page Title -->
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 leading-snug mb-5">${t.title}</h1>
+
+          <!-- Notion Page Properties -->
+          <div class="grid grid-cols-[120px_1fr] gap-y-3 items-center text-xs border-y border-zinc-200 py-3.5 mb-8">
+            <span class="text-zinc-500">Билет</span>
+            <span class="mono font-medium text-zinc-900">#${num} из ${ex.tickets.length}</span>
+
+            <span class="text-zinc-500">Статус (1–4)</span>
+            <div class="flex flex-wrap gap-1.5">
+              ${ORDER.map((k, i) => {
+                const m = STATUS_META[k];
+                const active = t.status === k;
+                return `
+                  <button onclick="setTicketStatus('${t.id}', '${k}')" class="spring-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium ${active ? m.badge + ' ring-1 ring-inset ring-black/5' : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50'}">
+                    <span class="w-1.5 h-1.5 rounded-full ${m.dot}"></span>
+                    <span>${m.label}</span>
+                    <span class="mono text-[10px] opacity-50">${i + 1}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Notion Callout: Cheat Sheet -->
+          <section class="mb-7">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5">Краткая шпаргалка</h2>
+            <div class="rounded-lg border border-zinc-200 bg-zinc-50/70 p-4 text-sm text-zinc-800 leading-relaxed">
+              <p>${t.summary || 'Основные тезисы по этому билету ещё не заполнены.'}</p>
+              ${t.formula ? `<div class="mt-3 px-3 py-2 rounded-md border border-zinc-200 bg-white mono text-xs text-zinc-900 overflow-x-auto">${t.formula}</div>` : ''}
+            </div>
+          </section>
+
+          <!-- Notion Toggles: Self Check -->
+          <section class="mb-7">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2.5">Самопроверка</h2>
+            ${(t.qa && t.qa.length)
+              ? `<div class="space-y-1.5">
+                  ${t.qa.map((item, qIdx) => `
+                    <details class="group rounded-lg border border-zinc-200 bg-white">
+                      <summary class="flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-zinc-900 cursor-pointer list-none hover:bg-zinc-50 rounded-lg">
+                        <i data-lucide="chevron-right" class="w-4 h-4 text-zinc-400 transition-transform group-open:rotate-90 shrink-0"></i>
+                        <span>${item.q}</span>
+                      </summary>
+                      <div class="px-9 pb-3 text-xs text-zinc-600 leading-relaxed">${item.a}</div>
+                    </details>
+                  `).join('')}
+                </div>`
+              : `<div class="rounded-lg border border-dashed border-zinc-200 px-4 py-3 text-xs text-zinc-400">Вопросы для самопроверки пока не добавлены.</div>`
+            }
+          </section>
+
+          <!-- Notion Notes Block -->
+          <section class="mb-8">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Заметки к билету</h2>
+              <span id="noteSaved" class="text-[11px] text-emerald-600"></span>
+            </div>
+            <textarea oninput="saveNote('${t.id}', this.value)" placeholder="Напишите, что важно не забыть на экзамене..." class="w-full min-h-[96px] rounded-lg border border-zinc-200 p-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400">${t.notes || ''}</textarea>
+          </section>
+
+          <!-- Flow Footer -->
+          <div class="flex items-center justify-between pt-5 border-t border-zinc-200">
+            <button onclick="closeTicket()" class="spring-btn h-9 px-3.5 rounded-md border border-zinc-200 text-xs font-medium text-zinc-700 hover:bg-zinc-50">К списку билетов</button>
+            <button onclick="completeAndNext('${t.id}', '${next ? next.id : ''}')" class="spring-btn h-9 px-4 rounded-md bg-zinc-900 text-white text-xs font-medium hover:bg-zinc-800 inline-flex items-center gap-1.5">
+              <span>${next ? 'Отметить «Готов» и далее →' : 'Отметить «Готов» и завершить'}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleExamMenu(e) { e.stopPropagation(); document.getElementById('examMenu').classList.toggle('hidden'); }
+    function togglePopover(tid) { state.openPopoverTicketId = state.openPopoverTicketId === tid ? null : tid; render(); }
+    function selectExam(id) { state.activeExamId = id; state.activeTicketId = null; state.filter = 'all'; document.getElementById('examMenu').classList.add('hidden'); render(); }
+    function setFilter(f) { state.filter = f; render(); }
+    function setView(v) { state.view = v; render(); }
+    function onSearch(val) { state.search = val.trim(); render(); const i = document.getElementById('searchInput'); if (i) { i.focus(); i.setSelectionRange(val.length, val.length); } }
+    function openTicket(tid) { if (!tid) return; state.activeTicketId = tid; state.openPopoverTicketId = null; window.scrollTo(0, 0); render(); }
+    function closeTicket() { state.activeTicketId = null; render(); }
+    function setTicketStatus(tid, st) { const ex = state.exams.find(e => e.id === state.activeExamId); const t = ex.tickets.find(x => x.id === tid); if (t) t.status = st; render(); }
+    function saveNote(tid, val) { const ex = state.exams.find(e => e.id === state.activeExamId); const t = ex.tickets.find(x => x.id === tid); if (t) t.notes = val; const s = document.getElementById('noteSaved'); if (s) s.textContent = 'Сохранено'; }
+    function completeAndNext(tid, nextId) { setTicketStatus(tid, 'done'); if (nextId) openTicket(nextId); else closeTicket(); }
+
+    function openModal() { const b = document.getElementById('modalBackdrop'); b.classList.remove('hidden'); b.classList.add('flex'); }
+    function closeModal() { const b = document.getElementById('modalBackdrop'); b.classList.add('hidden'); b.classList.remove('flex'); }
+    function updateParseCount() { document.getElementById('parseCount').textContent = `Распознано билетов: ${parseTickets(document.getElementById('newRaw').value).length}`; }
+    function createExam() {
+      const title = document.getElementById('newTitle').value.trim() || 'Новый предмет';
+      const examDate = document.getElementById('newDate').value || '2026-12-15';
+      const parsed = parseTickets(document.getElementById('newRaw').value);
+      const id = 'ex-' + Date.now();
+      state.exams.push({
+        id, title, examDate,
+        daysLeft: Math.max(0, Math.round((new Date(examDate) - new Date('2026-12-01')) / 86400000)),
+        tickets: parsed.map((line, i) => ({ id: `${id}-${i}`, title: line, status: 'not_started', summary: '', formula: '', qa: [], notes: '' }))
+      });
+      state.activeExamId = id;
+      state.activeTicketId = null;
+      closeModal();
+      render();
+    }
+
+    document.addEventListener('click', () => {
+      document.getElementById('examMenu').classList.add('hidden');
+      if (state.openPopoverTicketId) { state.openPopoverTicketId = null; render(); }
+    });
+
+    document.addEventListener('keydown', e => {
+      const tag = document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (state.activeTicketId) {
+        if (['1', '2', '3', '4'].includes(e.key)) setTicketStatus(state.activeTicketId, ORDER[Number(e.key) - 1]);
+        else if (e.key === 'Escape') closeTicket();
+      } else if (e.key === '/') {
+        e.preventDefault();
+        const inp = document.getElementById('searchInput');
+        if (inp) inp.focus();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

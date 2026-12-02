@@ -1,0 +1,23 @@
+# Dependencies & build
+node_modules/
+dist/
+build/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite DB
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# Local AI skills (shared privately within team)
+.agents/
+
+# OS & IDE
+.DS_Store
+.vscode/
+.idea/
