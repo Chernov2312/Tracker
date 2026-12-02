@@ -9,6 +9,13 @@ describe('shared schemas', () => {
     expect(LoginSchema.safeParse({ email: 'student@example.com', password: '' }).success).toBe(false);
   });
 
+  it('normalizes registration email and limits the password length', () => {
+    expect(RegisterSchema.parse({ email: ' Student@EXAMPLE.com ', password: 'secret' }).email)
+      .toBe('student@example.com');
+    expect(RegisterSchema.safeParse({ email: 'student@example.com', password: 'x'.repeat(129) }).success)
+      .toBe(false);
+  });
+
   it('requires a nonblank title and a valid ISO calendar date', () => {
     const exam = { title: ' Математика ', examDate: '2026-12-15', rawTicketsText: '1. Пределы' };
 
