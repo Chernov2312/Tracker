@@ -10,7 +10,9 @@
     "pretypecheck": "npm run build -w @tracker/shared",
     "typecheck": "npm run typecheck --workspaces",
     "pretest": "npm run build -w @tracker/shared",
-    "test": "npm test --workspaces"
+    "test": "npm test --workspaces",
+    "pretest:integration": "npm run build -w @tracker/shared",
+    "test:integration": "npm run test:integration -w @tracker/api"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
