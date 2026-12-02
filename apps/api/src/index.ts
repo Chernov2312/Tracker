@@ -1,5 +1,8 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
+import { hashPassword } from './auth/password.js';
+import { createPostgresAuthStore } from './auth/postgresStore.js';
+import { createAuthService } from './auth/service.js';
 import { createTokenService } from './auth/tokens.js';
 import { createDb, migrateDb } from './db/index.js';
 
@@ -10,8 +13,9 @@ if (!databaseUrl) {
 
 const db = createDb(databaseUrl);
 const tokens = createTokenService(process.env.JWT_ACCESS_SECRET, process.env.JWT_REFRESH_SECRET);
+const auth = createAuthService(createPostgresAuthStore(db), tokens, hashPassword);
 await migrateDb(db);
 
-serve({ fetch: createApp(db, tokens).fetch, port: Number(process.env.PORT ?? 3001) }, ({ port }) => {
+serve({ fetch: createApp(auth).fetch, port: Number(process.env.PORT ?? 3001) }, ({ port }) => {
   console.log(`API listening on port ${port}`);
 });

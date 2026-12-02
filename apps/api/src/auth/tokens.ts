@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { errors, jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
+import type { AuthTokens } from './service.js';
 
 const ISSUER = 'session-tracker';
 const ACCESS_AUDIENCE = 'session-tracker-api';
 const REFRESH_AUDIENCE = 'session-tracker-refresh';
 const ACCESS_TTL = 15 * 60;
-export const REFRESH_TTL = 7 * 24 * 60 * 60;
 
 const refreshClaims = z.object({ sub: z.uuid(), sid: z.uuid(), jti: z.uuid() });
 
@@ -18,7 +18,7 @@ function signingKey(value: string | undefined, name: string) {
   return key;
 }
 
-export function createTokenService(accessSecret: string | undefined, refreshSecret: string | undefined) {
+export function createTokenService(accessSecret: string | undefined, refreshSecret: string | undefined): AuthTokens {
   const accessKey = signingKey(accessSecret, 'JWT_ACCESS_SECRET');
   const refreshKey = signingKey(refreshSecret, 'JWT_REFRESH_SECRET');
 
@@ -69,5 +69,3 @@ export function createTokenService(accessSecret: string | undefined, refreshSecr
     },
   };
 }
-
-export type TokenService = ReturnType<typeof createTokenService>;

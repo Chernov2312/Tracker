@@ -5,6 +5,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { createDb, migrateDb } from '../db/index.js';
 import { refreshSessions, users } from '../db/schema.js';
+import { hashPassword } from './password.js';
+import { createPostgresAuthStore } from './postgresStore.js';
+import { createAuthService } from './service.js';
 import { createTokenService } from './tokens.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -18,7 +21,7 @@ describe.skipIf(!testDatabaseUrl)('auth with PostgreSQL', () => {
     db = createDb(testDatabaseUrl!);
     await migrateDb(db);
     const tokens = createTokenService(randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url'));
-    app = createApp(db, tokens);
+    app = createApp(createAuthService(createPostgresAuthStore(db), tokens, hashPassword));
   });
 
   afterAll(async () => {

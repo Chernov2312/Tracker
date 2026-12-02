@@ -12,6 +12,7 @@ export const LoginSchema = z.object({
   password: z.string().min(1),
 });
 export const RegisterSchema = LoginSchema.extend({ password: z.string().min(6).max(128) });
+export type RegisterInput = z.infer<typeof RegisterSchema>;
 
 export const UserDtoSchema = z.object({
   id: z.uuid(),

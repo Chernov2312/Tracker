@@ -1,68 +1,27 @@
 import { useMutation } from '@tanstack/react-query';
+import type { RegisterInput, RegisterResponse } from '@tracker/shared';
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import type { RegisterAccount, RegisterFailure } from './registerApi.js';
 import {
   type RegisterFieldErrors,
   type RegisterFormValues,
   validateRegisterForm,
 } from './registerValidation.js';
 
-export interface RegisteredUser {
-  id: string;
-  email: string;
-  createdAt: string;
-}
-
-export interface RegisterSuccessPayload {
-  user: RegisteredUser;
-  accessToken?: string;
-}
-
 interface RegisterFormProps {
-  onSuccess?: (payload: RegisterSuccessPayload) => void;
+  register: RegisterAccount;
+  onSuccess?: (payload: RegisterResponse) => void;
 }
 
-const API_ERROR_MESSAGES: Record<string, string> = {
+const API_ERROR_MESSAGES: Record<RegisterFailure, string> = {
   EMAIL_ALREADY_EXISTS: 'Пользователь с такой электронной почтой уже зарегистрирован',
   INVALID_INPUT: 'Проверьте корректность электронной почты и пароля',
+  INVALID_RESPONSE: 'Некорректный ответ сервера',
+  REQUEST_FAILED: 'Не удалось завершить регистрацию. Попробуйте ещё раз.',
 };
 
-async function submitRegistration(input: {
-  email: string;
-  password: string;
-}): Promise<RegisterSuccessPayload> {
-  const response = await fetch('/api/auth/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
-
-  const body = (await response.json().catch(() => null)) as
-    | { code?: string; user?: RegisteredUser; accessToken?: string }
-    | null;
-
-  if (!response.ok) {
-    const mapped = body?.code ? API_ERROR_MESSAGES[body.code] : undefined;
-    if (mapped) {
-      throw new Error(mapped);
-    }
-    if (response.status === 409) {
-      throw new Error(API_ERROR_MESSAGES.EMAIL_ALREADY_EXISTS);
-    }
-    throw new Error('Не удалось завершить регистрацию. Попробуйте ещё раз.');
-  }
-
-  if (!body?.user) {
-    throw new Error('Некорректный ответ сервера');
-  }
-
-  return {
-    user: body.user,
-    accessToken: body.accessToken,
-  };
-}
-
-export function RegisterForm({ onSuccess }: RegisterFormProps) {
+export function RegisterForm({ register, onSuccess }: RegisterFormProps) {
   const [values, setValues] = useState<RegisterFormValues>({
     email: '',
     password: '',
@@ -78,7 +37,11 @@ export function RegisterForm({ onSuccess }: RegisterFormProps) {
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: submitRegistration,
+    mutationFn: async (input: RegisterInput) => {
+      const result = await register(input);
+      if (!result.success) throw new Error(API_ERROR_MESSAGES[result.code]);
+      return result.data;
+    },
     onSuccess: (payload) => {
       setRegisteredEmail(payload.user.email);
       onSuccess?.(payload);

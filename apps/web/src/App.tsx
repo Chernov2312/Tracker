@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { HealthResponseSchema } from '@tracker/shared';
 import { BookOpen } from 'lucide-react';
+import { getHealth } from './api/healthApi.js';
 import { RegisterForm } from './features/auth/RegisterForm.js';
+import { registerAccount } from './features/auth/registerApi.js';
 
 const healthStatus = {
   pending: 'Проверяем подключение…',
@@ -13,14 +14,7 @@ export function App() {
   const health = useQuery({
     queryKey: ['health'],
     retry: 1,
-    queryFn: async ({ signal }) => {
-      const response = await fetch('/api/health', { signal });
-      if (!response.ok) {
-        throw new Error('Сервис недоступен');
-      }
-
-      return HealthResponseSchema.parse(await response.json());
-    },
+    queryFn: ({ signal }) => getHealth(signal),
   });
 
   return (
@@ -48,7 +42,7 @@ export function App() {
             Трекер подготовки к сессии
           </h1>
         </div>
-        <RegisterForm />
+        <RegisterForm register={registerAccount} />
       </main>
     </div>
   );
