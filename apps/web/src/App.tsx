@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { HealthResponseSchema } from '@tracker/shared';
 import { BookOpen } from 'lucide-react';
+import { RegisterForm } from './features/auth/RegisterForm.js';
 
 const healthStatus = {
   pending: 'Проверяем подключение…',
@@ -30,15 +31,24 @@ export function App() {
       >
         К основному содержимому
       </a>
-      <header className="sticky top-0 border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex h-12 max-w-3xl items-center gap-2 px-4 text-sm font-medium sm:px-6">
-          <BookOpen aria-hidden="true" className="size-4 text-zinc-500" />
-          Сессия
+      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white">
+        <div className="mx-auto flex h-12 max-w-3xl items-center justify-between gap-2 px-4 text-sm font-medium sm:px-6">
+          <span className="flex items-center gap-2">
+            <BookOpen aria-hidden="true" className="size-4 text-zinc-500" />
+            Сессия
+          </span>
+          <span role="status" className="text-xs font-normal text-zinc-500">
+            {healthStatus[health.status]}
+          </span>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl scroll-mt-12 px-4 py-14 sm:px-6">
-        <h1 className="text-balance text-3xl font-bold tracking-tight">Трекер подготовки к сессии</h1>
-        <p role="status" className="mt-4 text-sm text-zinc-600">{healthStatus[health.status]}</p>
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl scroll-mt-12 px-4 py-12 sm:px-6">
+        <div className="mx-auto mb-8 max-w-sm">
+          <h1 className="text-balance text-2xl font-bold tracking-tight text-zinc-950">
+            Трекер подготовки к сессии
+          </h1>
+        </div>
+        <RegisterForm />
       </main>
     </div>
   );

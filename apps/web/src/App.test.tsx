@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { App } from './App.js';
 
 describe('App', () => {
-  it('renders the landing page and announces the connection state', () => {
+  it('renders the registration page and announces the connection state', () => {
     const html = renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
         <App />
@@ -17,5 +17,10 @@ describe('App', () => {
     expect(html).toContain('id="main-content"');
     expect(html).toContain('role="status"');
     expect(html).toContain('Проверяем подключение');
+    expect(html).toContain('Регистрация');
+    expect(html).toContain('id="register-email"');
+    expect(html).toContain('id="register-password"');
+    expect(html).toContain('id="register-confirm-password"');
+    expect(html).toContain('Создать аккаунт');
   });
 });
