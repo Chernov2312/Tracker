@@ -21,6 +21,8 @@ services:
     environment:
       PORT: ${PORT:-3001}
       DATABASE_URL: postgresql://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD:-tracker_dev}@db:5432/${POSTGRES_DB:-tracker}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-}
     ports:
       - '127.0.0.1:${PORT:-3001}:${PORT:-3001}'
     depends_on:

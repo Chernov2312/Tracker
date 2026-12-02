@@ -2,7 +2,13 @@
 
 ## Запуск через Docker Compose
 
-Скопируйте `.env.example` в `.env` и запустите:
+Скопируйте `.env.example` в `.env`. Выполните команду дважды, чтобы получить разные ключи для `JWT_ACCESS_SECRET` и `JWT_REFRESH_SECRET`.
+
+```sh
+node -p "require('node:crypto').randomBytes(32).toString('base64url')"
+```
+
+После заполнения `.env` можно запустить Compose.
 
 ```sh
 docker compose up --build
@@ -10,9 +16,11 @@ docker compose up --build
 
 Стартовая страница доступна на <http://localhost:5173>. API отвечает на <http://localhost:3001/api/health>. Данные PostgreSQL хранятся в томе `postgres_data`. API применяет миграции из `apps/api/drizzle` перед стартом HTTP-сервера.
 
+Отправляйте запросы регистрации и обновления токена из браузера через origin приложения. Для локальной разработки используйте `http://localhost:5173`. При развёртывании используйте HTTPS, чтобы браузер принимал refresh-cookie с `Secure`.
+
 ## Локальная разработка
 
-Потребуются Node.js 22.12 или новее, npm и PostgreSQL. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL` в корневом `.env`.
+Потребуются Node.js 22.12 или новее, npm, PostgreSQL и ключи JWT в корневом `.env`. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL`.
 
 ```sh
 npm ci
@@ -35,3 +43,5 @@ npm run typecheck
 npm run build
 npm test
 ```
+
+Чтобы дополнительно запустить интеграционные тесты авторизации, задайте `TEST_DATABASE_URL` с адресом тестовой PostgreSQL и повторите `npm test`. Тесты применяют миграции и удаляют свои записи после выполнения.

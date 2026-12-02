@@ -8,10 +8,28 @@ export const HealthResponseSchema = z.object({ ok: z.literal(true) });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
 export const LoginSchema = z.object({
-  email: z.email(),
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   password: z.string().min(1),
 });
-export const RegisterSchema = LoginSchema.extend({ password: z.string().min(6) });
+export const RegisterSchema = LoginSchema.extend({ password: z.string().min(6).max(128) });
+
+export const UserDtoSchema = z.object({
+  id: z.uuid(),
+  email: z.email(),
+  createdAt: z.iso.datetime(),
+});
+export type UserDto = z.infer<typeof UserDtoSchema>;
+
+export const RefreshResponseSchema = z.object({ accessToken: z.string().min(1) });
+export type RefreshResponse = z.infer<typeof RefreshResponseSchema>;
+
+export const RegisterResponseSchema = RefreshResponseSchema.extend({ user: UserDtoSchema });
+export type RegisterResponse = z.infer<typeof RegisterResponseSchema>;
+
+export const AuthErrorSchema = z.object({
+  code: z.enum(['INVALID_INPUT', 'EMAIL_ALREADY_EXISTS', 'INVALID_REFRESH_TOKEN', 'FORBIDDEN_ORIGIN']),
+});
+export type AuthError = z.infer<typeof AuthErrorSchema>;
 
 export const CreateExamSchema = z.object({
   title: z.string().trim().min(1),
@@ -21,7 +39,6 @@ export const CreateExamSchema = z.object({
 
 export const UpdateTicketStatusSchema = z.object({ status: TicketStatusSchema });
 
-export type UserDto = { id: string; email: string; createdAt: string };
 export type ExamDto = {
   id: string;
   userId: string;

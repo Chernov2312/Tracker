@@ -16,7 +16,9 @@
     "@tracker/shared": "0.1.0",
     "drizzle-orm": "^0.45.0",
     "hono": "^4.0.0",
-    "postgres": "^3.4.0"
+    "jose": "^6.2.19",
+    "postgres": "^3.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.0",
