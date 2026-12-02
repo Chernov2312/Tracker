@@ -8,7 +8,9 @@ export function createDb(databaseUrl: string) {
   return drizzle(postgres(databaseUrl), { schema });
 }
 
-export function migrateDb(db: ReturnType<typeof createDb>) {
+export type Db = ReturnType<typeof createDb>;
+
+export function migrateDb(db: Db) {
   return migrate(db, {
     migrationsFolder: fileURLToPath(new URL('../../drizzle', import.meta.url)),
   });
