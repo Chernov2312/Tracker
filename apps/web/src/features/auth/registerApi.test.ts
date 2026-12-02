@@ -30,6 +30,11 @@ describe('registerAccount', () => {
     await expect(registerAccount(input)).resolves.toEqual({ success: false, code: 'INVALID_RESPONSE' });
   });
 
+  it('rejects a response that does not use the creation status', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ user, accessToken: 'token' })));
+    await expect(registerAccount(input)).resolves.toEqual({ success: false, code: 'INVALID_RESPONSE' });
+  });
+
   it('returns the API error code for invalid credentials', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ code: 'INVALID_INPUT' }, { status: 400 })));
 

@@ -1,47 +1,65 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { AuthErrorSchema, RefreshResponseSchema, RegisterResponseSchema } from '@tracker/shared';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { AuthErrorSchema, LoginResponseSchema, MeResponseSchema, RefreshResponseSchema, RegisterResponseSchema } from '@tracker/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { createDb, migrateDb } from '../db/index.js';
-import { refreshSessions, users } from '../db/schema.js';
-import { hashPassword } from './password.js';
+import { exams, refreshSessions, tickets, users } from '../db/schema.js';
+import * as passwords from './password.js';
+import { createPostgresResourceOwners } from './postgresOwnership.js';
 import { createPostgresAuthStore } from './postgresStore.js';
 import { createAuthService } from './service.js';
 import { createTokenService } from './tokens.js';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
-describe.skipIf(!testDatabaseUrl)('auth with PostgreSQL', () => {
+describe('auth with PostgreSQL', () => {
   const emails: string[] = [];
+  let container: StartedPostgreSqlContainer | undefined;
   let db: ReturnType<typeof createDb>;
   let app: ReturnType<typeof createApp>;
 
   beforeAll(async () => {
-    db = createDb(testDatabaseUrl!);
+    if (testDatabaseUrl) {
+      db = createDb(testDatabaseUrl);
+    } else {
+      container = await new PostgreSqlContainer('postgres:17-alpine').start();
+      db = createDb(container.getConnectionUri());
+    }
     await migrateDb(db);
     const tokens = createTokenService(randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url'));
-    app = createApp(createAuthService(createPostgresAuthStore(db), tokens, hashPassword));
-  });
+    app = createApp(createAuthService(createPostgresAuthStore(db), tokens, passwords), createPostgresResourceOwners(db));
+    // Probe the guards with handlers for tracker operations owned by follow-up tasks.
+    app.get('/api/exams', (c) => c.json({ userId: c.get('currentUser').id }));
+    app.get('/api/exams/:id', (c) => c.json({ userId: c.get('currentUser').id }));
+    app.patch('/api/tickets/:id', (c) => c.json({ userId: c.get('currentUser').id }));
+  }, 180_000);
 
   afterAll(async () => {
     try {
-      if (emails.length) await db.delete(users).where(inArray(users.email, emails));
+      if (testDatabaseUrl && db && emails.length) {
+        await db.delete(users).where(inArray(users.email, emails));
+      }
     } finally {
-      await db?.$client.end();
+      try {
+        await db?.$client.end({ timeout: 5 });
+      } finally {
+        await container?.stop({ timeout: 10_000 });
+      }
     }
-  });
+  }, 30_000);
 
-  const emailForTest = () => {
-    const email = `auth-test-${randomUUID()}@example.com`;
+  const emailForTest = (suffix = '@example.com') => {
+    const email = `auth-test-${randomUUID()}${suffix}`;
     emails.push(email);
     return email;
   };
 
-  const register = (email: string) => app.request('/api/auth/register', {
+  const register = (email: string, password = 'test password') => app.request('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'test password' }),
+    body: JSON.stringify({ email, password }),
   });
 
   const refresh = (cookie = '') => app.request('/api/auth/refresh', {
@@ -50,17 +68,52 @@ describe.skipIf(!testDatabaseUrl)('auth with PostgreSQL', () => {
   });
 
   const cookieFrom = (response: Response) => response.headers.get('Set-Cookie')!.split(';')[0]!;
+  const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const login = (email: string, password = 'test password') => app.request('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const me = (token: string) => app.request('/api/auth/me', { headers: bearer(token) });
+  const logout = (cookie: string) => app.request('/api/auth/logout', {
+    method: 'POST',
+    headers: { Cookie: cookie },
+  });
+
+  it.each([6, 128])('registers with a %i-character password', async (length) => {
+    const email = emailForTest();
+    const response = await register(email, 'x'.repeat(length));
+
+    expect(response.status).toBe(201);
+    expect(RegisterResponseSchema.parse(await response.json()).user.email).toBe(email);
+  });
+
+  it.each([
+    { reason: 'an invalid email', emailSuffix: '', password: 'test password' },
+    { reason: 'a 5-character password', password: 'x'.repeat(5) },
+    { reason: 'a 129-character password', password: 'x'.repeat(129) },
+  ])('rejects $reason without creating a user', async ({ emailSuffix, password }) => {
+    const email = emailForTest(emailSuffix);
+    const response = await register(email, password);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ code: 'INVALID_INPUT' });
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(await db.select().from(users).where(eq(users.email, email))).toEqual([]);
+  });
 
   it('registers once for a normalized email and stores only hashes', async () => {
     const email = emailForTest();
     const responses = await Promise.all([register(email), register(` ${email.toUpperCase()} `)]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
     const success = responses.find((response) => response.status === 201)!;
     const conflict = responses.find((response) => response.status === 409)!;
     const json = await success.json();
     const data = RegisterResponseSchema.parse(json);
     expect(json).toEqual(data);
     expect(data.user.email).toBe(email);
-    expect(AuthErrorSchema.parse(await conflict.json()).code).toBe('EMAIL_ALREADY_EXISTS');
+    expect(await conflict.json()).toEqual({ code: 'EMAIL_ALREADY_EXISTS' });
+    expect(conflict.headers.get('Set-Cookie')).toBeNull();
     expect(success.headers.get('Cache-Control')).toBe('no-store');
     const cookie = success.headers.get('Set-Cookie');
     expect(cookie).toMatch(/^__Host-tracker-refresh=/);
@@ -73,9 +126,10 @@ describe.skipIf(!testDatabaseUrl)('auth with PostgreSQL', () => {
     const [user] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, data.user.id));
     expect(user?.passwordHash).toMatch(/^scrypt\$/);
     expect(user?.passwordHash).not.toContain('test password');
-    const [session] = await db.select().from(refreshSessions).where(eq(refreshSessions.userId, data.user.id));
+    const sessions = await db.select().from(refreshSessions).where(eq(refreshSessions.userId, data.user.id));
+    expect(sessions).toHaveLength(1);
     const refreshToken = cookieFrom(success).split('=')[1]!;
-    expect(session?.tokenHash).toBe(createHash('sha256').update(refreshToken).digest('hex'));
+    expect(sessions[0]?.tokenHash).toBe(createHash('sha256').update(refreshToken).digest('hex'));
   });
 
   it('rotates the cookie and revokes the replacement after reuse', async () => {
@@ -101,5 +155,88 @@ describe.skipIf(!testDatabaseUrl)('auth with PostgreSQL', () => {
     expect(responses.map((response) => response.status).sort()).toEqual([200, 401]);
     const successful = responses.find((response) => response.status === 200)!;
     expect((await refresh(cookieFrom(successful))).status).toBe(401);
+  });
+
+  it('returns identical 401 responses for a wrong password and an unknown account', async () => {
+    const email = emailForTest();
+    expect((await register(email)).status).toBe(201);
+    const wrongPassword = await login(email, 'wrong-password');
+    const unknownAccount = await login(emailForTest());
+    for (const response of [wrongPassword, unknownAccount]) {
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({ code: 'INVALID_CREDENTIALS' });
+      expect(response.headers.get('Set-Cookie')).toBeNull();
+    }
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+    expect(await db.select().from(refreshSessions).where(eq(refreshSessions.userId, user!.id))).toHaveLength(1);
+  });
+
+  it('logs in, checks the active session and returns an empty 204 on logout', async () => {
+    const email = emailForTest();
+    const registered = RegisterResponseSchema.parse(await (await register(email)).json());
+    const auth = await login(` ${email.toUpperCase()} `);
+    expect(auth.status).toBe(200);
+    expect(auth.headers.get('Set-Cookie')).toContain('HttpOnly; Secure');
+    expect(auth.headers.get('Cache-Control')).toBe('no-store');
+    const session = LoginResponseSchema.parse(await auth.json());
+    expect(session.user).toEqual(registered.user);
+    const current = await me(session.accessToken);
+    expect(current.status).toBe(200);
+    expect(MeResponseSchema.parse(await current.json())).toEqual({ user: registered.user });
+    expect((await me(cookieFrom(auth).split('=')[1]!)).status).toBe(401);
+
+    const renewed = await refresh(cookieFrom(auth));
+    expect(renewed.status).toBe(200);
+    const renewedToken = RefreshResponseSchema.parse(await renewed.json()).accessToken;
+    expect((await me(renewedToken)).status).toBe(200);
+    const revoked = await logout(cookieFrom(renewed));
+    expect(revoked.status).toBe(204);
+    expect(await revoked.text()).toBe('');
+    expect(revoked.headers.get('Content-Type')).toBeNull();
+    expect(revoked.headers.get('Set-Cookie')).toContain('Max-Age=0');
+    const unauthorized = await me(renewedToken);
+    expect(unauthorized.status).toBe(401);
+    expect(unauthorized.headers.get('WWW-Authenticate')).toContain('Bearer');
+    expect(await unauthorized.json()).toEqual({ code: 'UNAUTHORIZED' });
+    expect((await me(session.accessToken)).status).toBe(401);
+    expect((await refresh(cookieFrom(renewed))).status).toBe(401);
+    expect((await logout(cookieFrom(renewed))).status).toBe(204);
+    expect((await logout('')).status).toBe(204);
+    expect((await me(registered.accessToken)).status).toBe(200);
+  });
+
+  it('guards tracker routes and isolates exams and tickets between accounts', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const visitor = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const [exam] = await db.insert(exams).values({
+      userId: owner.user.id, title: 'Test exam', examDate: '2026-12-04',
+    }).returning({ id: exams.id });
+    const [ticket] = await db.insert(tickets).values({
+      examId: exam!.id, title: 'Test ticket', orderIndex: 0,
+    }).returning({ id: tickets.id });
+    const requests = [
+      { method: 'GET', resource: 'exams', id: exam!.id },
+      { method: 'PATCH', resource: 'tickets', id: ticket!.id },
+    ];
+
+    expect((await app.request('/api/exams')).status).toBe(401);
+    expect((await app.request('/api/exams', { headers: bearer(owner.accessToken) })).status).toBe(200);
+    for (const { method, resource, id } of requests) {
+      const request = (key: string, token?: string) => app.request(`/api/${resource}/${key}`, {
+        method,
+        headers: token ? bearer(token) : undefined,
+      });
+      expect((await request(id)).status).toBe(401);
+      expect((await request('not-a-uuid', owner.accessToken)).status).toBe(400);
+      const forbidden = await request(id, visitor.accessToken);
+      expect(forbidden.status).toBe(403);
+      expect(await forbidden.json()).toEqual({ code: 'FORBIDDEN' });
+      const missing = await request(randomUUID(), owner.accessToken);
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({ code: 'NOT_FOUND' });
+      const allowed = await request(id, owner.accessToken);
+      expect(allowed.status).toBe(200);
+      expect(await allowed.json()).toEqual({ userId: owner.user.id });
+    }
   });
 });

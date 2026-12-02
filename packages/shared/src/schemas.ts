@@ -11,6 +11,7 @@ export const LoginSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   password: z.string().min(1),
 });
+export type LoginInput = z.infer<typeof LoginSchema>;
 export const RegisterSchema = LoginSchema.extend({ password: z.string().min(6).max(128) });
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 
@@ -26,11 +27,25 @@ export type RefreshResponse = z.infer<typeof RefreshResponseSchema>;
 
 export const RegisterResponseSchema = RefreshResponseSchema.extend({ user: UserDtoSchema });
 export type RegisterResponse = z.infer<typeof RegisterResponseSchema>;
+export const LoginResponseSchema = RegisterResponseSchema;
+export type LoginResponse = z.infer<typeof LoginResponseSchema>;
+
+export const MeResponseSchema = z.object({ user: UserDtoSchema });
+export type MeResponse = z.infer<typeof MeResponseSchema>;
 
 export const AuthErrorSchema = z.object({
-  code: z.enum(['INVALID_INPUT', 'EMAIL_ALREADY_EXISTS', 'INVALID_REFRESH_TOKEN', 'FORBIDDEN_ORIGIN']),
+  code: z.enum([
+    'INVALID_INPUT', 'EMAIL_ALREADY_EXISTS', 'INVALID_CREDENTIALS', 'INVALID_REFRESH_TOKEN',
+    'FORBIDDEN_ORIGIN', 'UNAUTHORIZED',
+  ]),
 });
 export type AuthError = z.infer<typeof AuthErrorSchema>;
+
+export const ResourceAccessErrorSchema = z.object({
+  code: z.enum(['INVALID_INPUT', 'UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND']),
+});
+export type ResourceAccessError = z.infer<typeof ResourceAccessErrorSchema>;
+export const ResourceIdSchema = z.uuid();
 
 export const CreateExamSchema = z.object({
   title: z.string().trim().min(1),

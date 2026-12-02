@@ -30,6 +30,7 @@ export const registerAccount: RegisterAccount = async (input) => {
     return { success: false, code: response.status === 409 ? 'EMAIL_ALREADY_EXISTS' : 'REQUEST_FAILED' };
   }
 
+  if (response.status !== 201) return { success: false, code: 'INVALID_RESPONSE' };
   const result = RegisterResponseSchema.safeParse(body);
   return result.success ? { success: true, data: result.data } : { success: false, code: 'INVALID_RESPONSE' };
 };

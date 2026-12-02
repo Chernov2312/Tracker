@@ -5,7 +5,10 @@ import type { AuthService } from './auth/service.js';
 
 const register = vi.fn<AuthService['register']>();
 const refresh = vi.fn<AuthService['refresh']>();
-const app = createApp({ register, refresh });
+const login = vi.fn<AuthService['login']>();
+const logout = vi.fn<AuthService['logout']>();
+const authenticate = vi.fn<AuthService['authenticate']>();
+const app = createApp({ register, refresh, login, logout, authenticate }, { exam: vi.fn(), ticket: vi.fn() });
 
 describe('GET /api/health', () => {
   it('returns HTTP 200 and the shared health response', async () => {
@@ -66,5 +69,31 @@ describe('/api/auth', () => {
     });
     expect(forbidden.status).toBe(403);
     expect(await forbidden.json()).toEqual({ code: 'FORBIDDEN_ORIGIN' });
+  });
+
+  it('returns documented validation errors for login', async () => {
+    const post = (body: string, site?: string) => app.request('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(site ? { 'Sec-Fetch-Site': site } : {}) },
+      body,
+    });
+    const valid = JSON.stringify({ email: 'student@example.com', password: 'secret123' });
+
+    expect((await post('{')).status).toBe(400);
+    expect((await post(JSON.stringify({ email: 'student@example.com', password: 'x'.repeat(17 * 1024) }))).status)
+      .toBe(413);
+    expect((await post(valid, 'cross-site')).status).toBe(403);
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it('rejects cross-site logout before touching the session', async () => {
+    const response = await app.request('/api/auth/logout', {
+      method: 'POST',
+      headers: { 'Sec-Fetch-Site': 'cross-site', Cookie: '__Host-tracker-refresh=token' },
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ code: 'FORBIDDEN_ORIGIN' });
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(logout).not.toHaveBeenCalled();
   });
 });

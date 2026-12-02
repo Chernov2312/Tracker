@@ -7,6 +7,9 @@ describe('auth service', () => {
     let storedSession: Parameters<AuthStore['createRegistration']>[1] | undefined;
     let userId: string | undefined;
     const store: AuthStore = {
+      findByEmail: vi.fn(),
+      createSession: vi.fn(),
+      findActiveUser: vi.fn(),
       async createRegistration(user, session) {
         userId = user.id;
         storedSession = session;
@@ -28,6 +31,7 @@ describe('auth service', () => {
       },
     };
     const tokens: AuthTokens = {
+      verifyAccess: vi.fn(),
       issue: vi.fn()
         .mockResolvedValueOnce({ accessToken: 'first-access', refreshToken: 'first-refresh' })
         .mockResolvedValueOnce({ accessToken: 'second-access', refreshToken: 'second-refresh' }),
@@ -36,7 +40,7 @@ describe('auth service', () => {
       },
     };
     const hashPassword = vi.fn().mockResolvedValue('password-hash');
-    const auth = createAuthService(store, tokens, hashPassword);
+    const auth = createAuthService(store, tokens, { hashPassword, verifyPassword: vi.fn() });
     const email = 'student@example.com';
 
     const registration = await auth.register({ email, password: 'secret123' });

@@ -1,21 +1,41 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import type { Db } from '../db/index.js';
 import { refreshSessions, users } from '../db/schema.js';
 import type { AuthStore } from './service.js';
 
 export function createPostgresAuthStore(db: Db): AuthStore {
+  const userColumns = { id: users.id, email: users.email, createdAt: users.createdAt };
   return {
     createRegistration(user, session) {
       return db.transaction(async (tx) => {
         const [created] = await tx.insert(users)
           .values(user)
           .onConflictDoNothing({ target: users.email })
-          .returning({ id: users.id, email: users.email, createdAt: users.createdAt });
+          .returning(userColumns);
         if (!created) return null;
 
         await tx.insert(refreshSessions).values({ ...session, userId: created.id });
         return created;
       });
+    },
+
+    async findByEmail(email) {
+      const [user] = await db.select({ ...userColumns, passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.email, email));
+      return user ?? null;
+    },
+
+    async createSession(userId, session) {
+      await db.insert(refreshSessions).values({ ...session, userId });
+    },
+
+    async findActiveUser({ userId, sessionId }, now) {
+      const [user] = await db.select(userColumns)
+        .from(refreshSessions)
+        .innerJoin(users, eq(users.id, refreshSessions.userId))
+        .where(and(eq(refreshSessions.id, sessionId), eq(refreshSessions.userId, userId), gt(refreshSessions.expiresAt, now)));
+      return user ?? null;
     },
 
     withLockedSession({ userId, sessionId }, work) {

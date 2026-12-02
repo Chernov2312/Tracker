@@ -12,6 +12,7 @@ import {
 interface RegisterFormProps {
   register: RegisterAccount;
   onSuccess?: (payload: RegisterResponse) => void;
+  onNavigateLogin?: () => void;
 }
 
 const API_ERROR_MESSAGES: Record<RegisterFailure, string> = {
@@ -21,7 +22,7 @@ const API_ERROR_MESSAGES: Record<RegisterFailure, string> = {
   REQUEST_FAILED: 'Не удалось завершить регистрацию. Попробуйте ещё раз.',
 };
 
-export function RegisterForm({ register, onSuccess }: RegisterFormProps) {
+export function RegisterForm({ register, onSuccess, onNavigateLogin }: RegisterFormProps) {
   const [values, setValues] = useState<RegisterFormValues>({
     email: '',
     password: '',
@@ -131,6 +132,7 @@ export function RegisterForm({ register, onSuccess }: RegisterFormProps) {
               name="email"
               type="email"
               autoComplete="email"
+              spellCheck={false}
               placeholder="student@nsu.ru"
               value={values.email}
               onChange={(event) => updateField('email', event.target.value)}
@@ -250,6 +252,22 @@ export function RegisterForm({ register, onSuccess }: RegisterFormProps) {
           {mutation.isPending ? 'Создание аккаунта…' : 'Создать аккаунт'}
         </button>
       </form>
+      {onNavigateLogin && (
+        <p className="mt-4 text-center text-sm text-zinc-500">
+          Уже есть аккаунт?{' '}
+          <a
+            href="/login"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              onNavigateLogin();
+            }}
+            className="rounded-sm font-medium text-zinc-950 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+          >
+            Войти
+          </a>
+        </p>
+      )}
     </section>
   );
 }
