@@ -1,6 +1,7 @@
 {
   "name": "session-tracker",
   "private": true,
+  "scarfSettings": { "enabled": false },
   "workspaces": ["packages/shared", "apps/api", "apps/web"],
   "engines": { "node": ">=22.12.0" },
   "scripts": {

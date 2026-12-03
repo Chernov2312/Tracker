@@ -7,7 +7,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { requireUser, type AuthEnv } from './access.js';
 import type { AuthService } from './service.js';
 
-const REFRESH_COOKIE = '__Host-tracker-refresh';
+export const REFRESH_COOKIE = '__Host-tracker-refresh';
 const cookieOptions = { httpOnly: true, secure: true, sameSite: 'Strict', path: '/' } as const;
 
 const sameOrigin: MiddlewareHandler<AuthEnv> = async (c, next) => {

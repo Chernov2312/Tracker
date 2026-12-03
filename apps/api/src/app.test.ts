@@ -28,6 +28,55 @@ describe('GET /api/health', () => {
   });
 });
 
+describe('Swagger API', () => {
+  it('serves the OpenAPI contract for the implemented routes', async () => {
+    const response = await app.request('/api/openapi.json');
+    expect(response.status).toBe(200);
+    const document = await response.json();
+
+    expect(document.openapi).toBe('3.1.0');
+    expect(Object.keys(document.paths).sort()).toEqual([
+      '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/refresh', '/api/auth/register',
+      '/api/exams/{id}', '/api/health', '/api/tickets/{id}',
+    ]);
+    expect(document.paths['/api/auth/register'].post.responses['201'].headers).toHaveProperty('Set-Cookie');
+    expect(document.paths['/api/auth/refresh'].post.security).toEqual([{ refreshCookie: [] }]);
+    expect(document.paths['/api/auth/logout'].post.security).toContainEqual({});
+    expect(document.paths['/api/auth/logout'].post.responses['204']).not.toHaveProperty('content');
+    expect(document.paths['/api/auth/me'].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(document.paths['/api/exams/{id}'].get.parameters[0]).toMatchObject({
+      name: 'id', in: 'path', required: true, schema: { format: 'uuid' },
+    });
+    const patch = document.paths['/api/tickets/{id}'].patch;
+    expect(patch.security).toEqual([{ bearerAuth: [] }]);
+    expect(Object.keys(patch.responses)).toEqual(['200', '400', '401', '403', '404', '413']);
+    expect(document.components.schemas.UpdateTicketStatus.properties.status.enum)
+      .toEqual(['not_started', 'in_progress', 'repeat', 'done']);
+    expect(document.components.securitySchemes.refreshCookie).toMatchObject({
+      type: 'apiKey', in: 'cookie', name: '__Host-tracker-refresh',
+    });
+  });
+
+  it('serves Swagger UI and its assets from the API origin', async () => {
+    const response = await app.request('/api/docs');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toContain('text/html');
+    const html = await response.text();
+    expect(html).toContain('/api/openapi.json');
+    expect(html).toContain('/api/docs/swagger-ui.css');
+    expect(html).toContain('/api/docs/swagger-ui-bundle.js');
+
+    const css = await app.request('/api/docs/swagger-ui.css');
+    expect(css.status).toBe(200);
+    expect(css.headers.get('Content-Type')).toContain('text/css');
+    await css.body?.cancel();
+    const bundle = await app.request('/api/docs/swagger-ui-bundle.js');
+    expect(bundle.status).toBe(200);
+    expect(bundle.headers.get('Content-Type')).toContain('javascript');
+    await bundle.body?.cancel();
+  });
+});
+
 describe('/api/auth', () => {
   const registerRequest = (body: string) => app.request('/api/auth/register', {
     method: 'POST',
