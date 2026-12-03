@@ -214,6 +214,8 @@ export function CreateExamDialog({
                   id="exam-date"
                   name="examDate"
                   type="date"
+                  min="2000-01-01"
+                  max="9999-12-31"
                   value={values.examDate}
                   onChange={(event) => updateField('examDate', event.target.value)}
                   aria-invalid={Boolean(errors.examDate)}

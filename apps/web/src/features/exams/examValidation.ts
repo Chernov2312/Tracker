@@ -41,7 +41,7 @@ export function validateCreateExamForm(values: CreateExamFormValues): CreateExam
   if (!values.examDate) {
     errors.examDate = 'Выберите дату экзамена';
   } else if (!CreateExamSchema.shape.examDate.safeParse(values.examDate).success) {
-    errors.examDate = 'Укажите дату в формате ГГГГ-ММ-ДД';
+    errors.examDate = 'Укажите корректную дату (4-значный год)';
   }
 
   const parsedTickets = parseTicketsText(values.rawTicketsText);
