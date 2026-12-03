@@ -6,6 +6,7 @@ import { createPostgresAuthStore } from './auth/postgresStore.js';
 import { createAuthService } from './auth/service.js';
 import { createTokenService } from './auth/tokens.js';
 import { createDb, migrateDb } from './db/index.js';
+import { createPostgresTrackerStore } from './tracker/postgresStore.js';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -17,6 +18,7 @@ const tokens = createTokenService(process.env.JWT_ACCESS_SECRET, process.env.JWT
 const auth = createAuthService(createPostgresAuthStore(db), tokens, passwords);
 await migrateDb(db);
 
-serve({ fetch: createApp(auth, createPostgresResourceOwners(db)).fetch, port: Number(process.env.PORT ?? 3001) }, ({ port }) => {
+const app = createApp(auth, createPostgresResourceOwners(db), createPostgresTrackerStore(db));
+serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 3001) }, ({ port }) => {
   console.log(`API listening on port ${port}`);
 });

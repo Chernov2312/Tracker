@@ -55,18 +55,32 @@ export const CreateExamSchema = z.object({
 
 export const UpdateTicketStatusSchema = z.object({ status: TicketStatusSchema });
 
-export type ExamDto = {
-  id: string;
-  userId: string;
-  title: string;
-  examDate: string;
-  createdAt: string;
-};
-export type TicketDto = {
-  id: string;
-  examId: string;
-  orderIndex: number;
-  title: string;
-  status: TicketStatus;
-  updatedAt: string;
-};
+export const ExamDtoSchema = z.object({
+  id: ResourceIdSchema,
+  userId: ResourceIdSchema,
+  title: z.string(),
+  examDate: z.iso.date(),
+  createdAt: z.iso.datetime(),
+});
+export type ExamDto = z.infer<typeof ExamDtoSchema>;
+
+export const TicketDtoSchema = z.object({
+  id: ResourceIdSchema,
+  examId: ResourceIdSchema,
+  orderIndex: z.int(),
+  title: z.string(),
+  status: TicketStatusSchema,
+  updatedAt: z.iso.datetime(),
+});
+export type TicketDto = z.infer<typeof TicketDtoSchema>;
+
+export const ExamDetailsResponseSchema = z.object({
+  exam: ExamDtoSchema,
+  tickets: z.array(TicketDtoSchema),
+  progressPercent: z.int().min(0).max(100),
+  daysLeft: z.int().nonnegative(),
+});
+export type ExamDetailsResponse = z.infer<typeof ExamDetailsResponseSchema>;
+
+export const UpdateTicketStatusResponseSchema = z.object({ ticket: TicketDtoSchema });
+export type UpdateTicketStatusResponse = z.infer<typeof UpdateTicketStatusResponseSchema>;

@@ -1,11 +1,15 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { AuthErrorSchema, LoginResponseSchema, MeResponseSchema, RefreshResponseSchema, RegisterResponseSchema } from '@tracker/shared';
+import {
+  AuthErrorSchema, ExamDetailsResponseSchema, LoginResponseSchema, MeResponseSchema,
+  RefreshResponseSchema, RegisterResponseSchema, UpdateTicketStatusResponseSchema,
+} from '@tracker/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.js';
 import { createDb, migrateDb } from '../db/index.js';
 import { exams, refreshSessions, tickets, users } from '../db/schema.js';
+import { createPostgresTrackerStore } from '../tracker/postgresStore.js';
 import * as passwords from './password.js';
 import { createPostgresResourceOwners } from './postgresOwnership.js';
 import { createPostgresAuthStore } from './postgresStore.js';
@@ -29,11 +33,13 @@ describe('auth with PostgreSQL', () => {
     }
     await migrateDb(db);
     const tokens = createTokenService(randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url'));
-    app = createApp(createAuthService(createPostgresAuthStore(db), tokens, passwords), createPostgresResourceOwners(db));
-    // Probe the guards with handlers for tracker operations owned by follow-up tasks.
+    app = createApp(
+      createAuthService(createPostgresAuthStore(db), tokens, passwords),
+      createPostgresResourceOwners(db),
+      createPostgresTrackerStore(db),
+    );
+    // The exam list guard can be exercised before the list handler is implemented.
     app.get('/api/exams', (c) => c.json({ userId: c.get('currentUser').id }));
-    app.get('/api/exams/:id', (c) => c.json({ userId: c.get('currentUser').id }));
-    app.patch('/api/tickets/:id', (c) => c.json({ userId: c.get('currentUser').id }));
   }, 180_000);
 
   afterAll(async () => {
@@ -205,26 +211,29 @@ describe('auth with PostgreSQL', () => {
     expect((await me(registered.accessToken)).status).toBe(200);
   });
 
-  it('guards tracker routes and isolates exams and tickets between accounts', async () => {
+  it('isolates tracker data and persists status changes that affect progress', async () => {
     const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
     const visitor = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
-    const [exam] = await db.insert(exams).values({
-      userId: owner.user.id, title: 'Test exam', examDate: '2026-12-04',
-    }).returning({ id: exams.id });
-    const [ticket] = await db.insert(tickets).values({
-      examId: exam!.id, title: 'Test ticket', orderIndex: 0,
-    }).returning({ id: tickets.id });
+    const [exam, emptyExam] = await db.insert(exams).values([
+      { userId: owner.user.id, title: 'Test exam', examDate: '2000-01-01' },
+      { userId: owner.user.id, title: 'Empty exam', examDate: '2000-01-01' },
+    ]).returning({ id: exams.id });
+    const [ticket] = await db.insert(tickets).values([
+      { examId: exam!.id, title: 'Second ticket', orderIndex: 1, updatedAt: new Date('2000-01-01T00:00:00Z') },
+      { examId: exam!.id, title: 'First ticket', orderIndex: 0, status: 'repeat' },
+    ]).returning({ id: tickets.id });
     const requests = [
-      { method: 'GET', resource: 'exams', id: exam!.id },
-      { method: 'PATCH', resource: 'tickets', id: ticket!.id },
+      { method: 'GET', resource: 'exams', id: exam!.id, body: undefined },
+      { method: 'PATCH', resource: 'tickets', id: ticket!.id, body: JSON.stringify({ status: 'done' }) },
     ];
 
     expect((await app.request('/api/exams')).status).toBe(401);
     expect((await app.request('/api/exams', { headers: bearer(owner.accessToken) })).status).toBe(200);
-    for (const { method, resource, id } of requests) {
+    for (const { method, resource, id, body } of requests) {
       const request = (key: string, token?: string) => app.request(`/api/${resource}/${key}`, {
         method,
-        headers: token ? bearer(token) : undefined,
+        body,
+        headers: { ...(token ? bearer(token) : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       });
       expect((await request(id)).status).toBe(401);
       expect((await request('not-a-uuid', owner.accessToken)).status).toBe(400);
@@ -234,9 +243,34 @@ describe('auth with PostgreSQL', () => {
       const missing = await request(randomUUID(), owner.accessToken);
       expect(missing.status).toBe(404);
       expect(await missing.json()).toEqual({ code: 'NOT_FOUND' });
-      const allowed = await request(id, owner.accessToken);
-      expect(allowed.status).toBe(200);
-      expect(await allowed.json()).toEqual({ userId: owner.user.id });
     }
+
+    const getExam = (id: string) => app.request(`/api/exams/${id}`, { headers: bearer(owner.accessToken) });
+    const empty = await getExam(emptyExam!.id);
+    expect(empty.status).toBe(200);
+    expect(ExamDetailsResponseSchema.parse(await empty.json())).toMatchObject({ tickets: [], progressPercent: 0 });
+
+    const initial = await getExam(exam!.id);
+    expect(initial.status).toBe(200);
+    expect(initial.headers.get('Cache-Control')).toBe('no-store');
+    const before = ExamDetailsResponseSchema.parse(await initial.json());
+    expect(before).toMatchObject({ exam: { id: exam!.id, userId: owner.user.id }, progressPercent: 0, daysLeft: 0 });
+    expect(before.tickets.map(({ orderIndex, status }) => [orderIndex, status])).toEqual([[0, 'repeat'], [1, 'not_started']]);
+
+    const patch = await app.request(`/api/tickets/${ticket!.id}`, {
+      method: 'PATCH',
+      headers: { ...bearer(owner.accessToken), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'done' }),
+    });
+    expect(patch.status).toBe(200);
+    const { ticket: saved } = UpdateTicketStatusResponseSchema.parse(await patch.json());
+    expect(saved).toMatchObject({ id: ticket!.id, status: 'done' });
+    expect(Date.parse(saved.updatedAt)).toBeGreaterThan(Date.parse(before.tickets[1]!.updatedAt));
+
+    const reloaded = await getExam(exam!.id);
+    expect(reloaded.status).toBe(200);
+    expect(ExamDetailsResponseSchema.parse(await reloaded.json())).toMatchObject({
+      tickets: [before.tickets[0], saved], progressPercent: 50, daysLeft: 0,
+    });
   });
 });

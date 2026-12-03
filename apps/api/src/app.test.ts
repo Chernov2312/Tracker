@@ -2,13 +2,22 @@ import { HealthResponseSchema, RegisterResponseSchema } from '@tracker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
 import type { AuthService } from './auth/service.js';
+import type { TrackerStore } from './tracker/postgresStore.js';
 
 const register = vi.fn<AuthService['register']>();
 const refresh = vi.fn<AuthService['refresh']>();
 const login = vi.fn<AuthService['login']>();
 const logout = vi.fn<AuthService['logout']>();
 const authenticate = vi.fn<AuthService['authenticate']>();
-const app = createApp({ register, refresh, login, logout, authenticate }, { exam: vi.fn(), ticket: vi.fn() });
+const examOwner = vi.fn();
+const ticketOwner = vi.fn();
+const findExam = vi.fn<TrackerStore['findExam']>();
+const updateTicketStatus = vi.fn<TrackerStore['updateTicketStatus']>();
+const app = createApp(
+  { register, refresh, login, logout, authenticate },
+  { exam: examOwner, ticket: ticketOwner },
+  { findExam, updateTicketStatus },
+);
 
 describe('GET /api/health', () => {
   it('returns HTTP 200 and the shared health response', async () => {
@@ -95,5 +104,82 @@ describe('/api/auth', () => {
     expect(await response.json()).toEqual({ code: 'FORBIDDEN_ORIGIN' });
     expect(response.headers.get('Set-Cookie')).toBeNull();
     expect(logout).not.toHaveBeenCalled();
+  });
+});
+
+describe('/api tracker', () => {
+  const user = {
+    id: '2e77204d-e199-423c-8974-b1bd378b0712',
+    email: 'student@example.com',
+    createdAt: '2026-12-02T00:00:00.000Z',
+  };
+  const exam = {
+    id: 'd70d52c6-f049-4ed3-a561-1386c55046d7',
+    userId: user.id,
+    title: 'Test exam',
+    examDate: '2026-12-05',
+    createdAt: user.createdAt,
+  };
+  const ticket = {
+    id: '0c03b005-7fd0-4643-a45d-742d617d6c0d',
+    examId: exam.id,
+    title: 'Test ticket',
+    orderIndex: 0,
+    status: 'done',
+    updatedAt: user.createdAt,
+  } as const;
+  const bearer = { Authorization: 'Bearer access-token' };
+
+  it('rounds progress and counts calendar days from UTC midnight', async () => {
+    vi.setSystemTime(new Date('2026-12-03T23:59:00Z'));
+    try {
+      authenticate.mockResolvedValueOnce(user);
+      examOwner.mockResolvedValueOnce(user.id);
+      const tickets = [ticket, { ...ticket, status: 'repeat' as const }, { ...ticket, status: 'in_progress' as const }];
+      findExam.mockResolvedValueOnce({ exam, tickets });
+
+      const response = await app.request(`/api/exams/${exam.id}`, { headers: bearer });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ exam, tickets, progressPercent: 33, daysLeft: 2 });
+      expect(findExam).toHaveBeenLastCalledWith(user.id, exam.id);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['2026-12-02', '2026-12-03'])('returns zero progress and days left on %s for an empty exam', async (examDate) => {
+    vi.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+    try {
+      authenticate.mockResolvedValueOnce(user);
+      examOwner.mockResolvedValueOnce(user.id);
+      const emptyExam = { ...exam, examDate };
+      findExam.mockResolvedValueOnce({ exam: emptyExam, tickets: [] });
+
+      const response = await app.request(`/api/exams/${exam.id}`, { headers: bearer });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ exam: emptyExam, tickets: [], progressPercent: 0, daysLeft: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['{', 'application/json', 400],
+    ['{"status":"unknown"}', 'application/json', 400],
+    ['{"status":"done"}', 'text/plain', 400],
+    [JSON.stringify({ status: 'done', padding: 'x'.repeat(16 * 1024) }), 'application/json', 413],
+  ])('rejects invalid status requests before saving', async (body, contentType, status) => {
+    authenticate.mockResolvedValueOnce(user);
+    ticketOwner.mockResolvedValueOnce(user.id);
+
+    const response = await app.request(`/api/tickets/${ticket.id}`, {
+      method: 'PATCH', headers: { ...bearer, 'Content-Type': contentType }, body,
+    });
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ code: 'INVALID_INPUT' });
+    expect(updateTicketStatus).not.toHaveBeenCalled();
   });
 });
