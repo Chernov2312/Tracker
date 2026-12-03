@@ -1,5 +1,23 @@
 name: tracker-deploy
 
+x-api: &api-service
+  image: ${COMPOSE_PROJECT_NAME}-api
+  pull_policy: never
+  command: npm run start -w @tracker/api
+  environment:
+    PORT: 3001
+    DATABASE_URL: postgresql://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-tracker}
+    JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
+    JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
+  networks:
+    - default
+    - database
+  healthcheck:
+    test: [CMD, node, -e, 'fetch("http://127.0.0.1:3001/api/health").then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })']
+    interval: 2s
+    timeout: 3s
+    retries: 15
+
 services:
   db:
     image: postgres:17-alpine
@@ -18,24 +36,23 @@ services:
       retries: 15
 
   api:
+    <<: *api-service
     build: .
-    command: npm run start -w @tracker/api
-    environment:
-      PORT: 3001
-      DATABASE_URL: postgresql://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-tracker}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in .env}
-    networks:
-      - default
-      - database
     depends_on:
       db:
         condition: service_healthy
-    healthcheck:
-      test: [CMD, node, -e, 'fetch("http://127.0.0.1:3001/api/health").then(r => { if (!r.ok) process.exitCode = 1 }).catch(() => { process.exitCode = 1 })']
-      interval: 2s
-      timeout: 3s
-      retries: 15
+
+  api-2:
+    <<: *api-service
+    depends_on:
+      api:
+        condition: service_healthy
+
+  api-backup:
+    <<: *api-service
+    depends_on:
+      api:
+        condition: service_healthy
 
   web:
     build:
@@ -58,6 +75,10 @@ services:
       api:
         condition: service_healthy
         restart: true
+      api-2:
+        condition: service_started
+      api-backup:
+        condition: service_started
       web:
         condition: service_healthy
         restart: true

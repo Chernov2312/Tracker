@@ -32,6 +32,8 @@ docker compose -f docker-compose.deploy.yml up -d --build --wait
 
 Отдельное имя проекта `tracker-deploy` изолирует контейнеры и том PostgreSQL от локального Compose. На <http://localhost:83> Nginx проксирует запросы к собранному фронтенду в сервисе `web` и к API, включая [проверку состояния](http://localhost:83/api/health) и [Swagger](http://localhost:83/api/docs). Порт `83` — единственный опубликованный порт. Для работы авторизации с внешнего адреса разместите перед ним HTTPS-прокси, чтобы браузер принимал refresh-cookie с `Secure`.
 
+Запросы к API распределяются между `api` и `api-2`. `api-backup` запущен и принимает трафик, когда оба основных экземпляра недоступны.
+
 ## Локальная разработка
 
 Потребуются Node.js 22.12 или новее, npm, PostgreSQL и ключи JWT в корневом `.env`. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL`.
