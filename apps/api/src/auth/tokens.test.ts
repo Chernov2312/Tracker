@@ -21,10 +21,13 @@ describe('JWT tokens', () => {
     });
 
     expect(payload.sub).toBe(userId);
+    expect(payload.sid).toBe(sessionId);
     expect(payload.exp).toBe(payload.iat! + 15 * 60);
     expect(decodeJwt(refreshToken).exp).toBe(Math.floor(expiresAt.getTime() / 1000));
     expect(await tokens.verifyRefresh(refreshToken)).toEqual({ userId, sessionId });
     expect(await tokens.verifyRefresh(accessToken)).toBeNull();
+    expect(await tokens.verifyAccess(accessToken)).toEqual({ userId, sessionId });
+    expect(await tokens.verifyAccess(refreshToken)).toBeNull();
     await expect(jwtVerify(refreshToken, accessKey, { algorithms: ['HS256'] })).rejects.toThrow();
   });
 

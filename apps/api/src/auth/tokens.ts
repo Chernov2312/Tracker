@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { errors, jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
+import type { AuthTokens } from './service.js';
 
 const ISSUER = 'session-tracker';
 const ACCESS_AUDIENCE = 'session-tracker-api';
 const REFRESH_AUDIENCE = 'session-tracker-refresh';
 const ACCESS_TTL = 15 * 60;
-export const REFRESH_TTL = 7 * 24 * 60 * 60;
 
-const refreshClaims = z.object({ sub: z.uuid(), sid: z.uuid(), jti: z.uuid() });
+const sessionClaims = z.object({ sub: z.uuid(), sid: z.uuid(), jti: z.uuid() });
 
 function signingKey(value: string | undefined, name: string) {
   const key = Buffer.from(value ?? '', 'base64url');
@@ -18,7 +18,24 @@ function signingKey(value: string | undefined, name: string) {
   return key;
 }
 
-export function createTokenService(accessSecret: string | undefined, refreshSecret: string | undefined) {
+async function verifySessionToken(token: string, key: Uint8Array, typ: string, audience: string) {
+  try {
+    const { payload } = await jwtVerify(token, key, {
+      algorithms: ['HS256'],
+      typ,
+      issuer: ISSUER,
+      audience,
+      requiredClaims: ['iat', 'exp'],
+    });
+    const claims = sessionClaims.safeParse(payload);
+    return claims.success ? { userId: claims.data.sub, sessionId: claims.data.sid } : null;
+  } catch (error) {
+    if (error instanceof errors.JOSEError) return null;
+    throw error;
+  }
+}
+
+export function createTokenService(accessSecret: string | undefined, refreshSecret: string | undefined): AuthTokens {
   const accessKey = signingKey(accessSecret, 'JWT_ACCESS_SECRET');
   const refreshKey = signingKey(refreshSecret, 'JWT_REFRESH_SECRET');
 
@@ -28,7 +45,7 @@ export function createTokenService(accessSecret: string | undefined, refreshSecr
     async issue(userId: string, sessionId: string, refreshExpiresAt: Date) {
       const now = Math.floor(Date.now() / 1000);
       const [accessToken, refreshToken] = await Promise.all([
-        new SignJWT({})
+        new SignJWT({ sid: sessionId })
           .setProtectedHeader({ alg: 'HS256', typ: 'at+jwt' })
           .setIssuer(ISSUER)
           .setAudience(ACCESS_AUDIENCE)
@@ -51,23 +68,7 @@ export function createTokenService(accessSecret: string | undefined, refreshSecr
       return { accessToken, refreshToken };
     },
 
-    async verifyRefresh(refreshToken: string) {
-      try {
-        const { payload } = await jwtVerify(refreshToken, refreshKey, {
-          algorithms: ['HS256'],
-          typ: 'rt+jwt',
-          issuer: ISSUER,
-          audience: REFRESH_AUDIENCE,
-          requiredClaims: ['iat', 'exp'],
-        });
-        const claims = refreshClaims.safeParse(payload);
-        return claims.success ? { userId: claims.data.sub, sessionId: claims.data.sid } : null;
-      } catch (error) {
-        if (error instanceof errors.JOSEError) return null;
-        throw error;
-      }
-    },
+    verifyAccess: (token) => verifySessionToken(token, accessKey, 'at+jwt', ACCESS_AUDIENCE),
+    verifyRefresh: (token) => verifySessionToken(token, refreshKey, 'rt+jwt', REFRESH_AUDIENCE),
   };
 }
-
-export type TokenService = ReturnType<typeof createTokenService>;
