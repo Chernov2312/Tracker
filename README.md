@@ -22,13 +22,15 @@ docker compose up --build
 
 ## Заготовка деплоя через Nginx
 
+Используйте Docker Compose v2 с BuildKit. Сервис `web` берёт сборку фронтенда из образа приложения через `additional_contexts`.
+
 В корневом `.env` задайте `POSTGRES_PASSWORD` и сгенерируйте два разных JWT-ключа командой из раздела выше. Для пароля PostgreSQL используйте буквы, цифры, дефисы и подчёркивания, чтобы его можно было подставить в `DATABASE_URL`.
 
 ```sh
 docker compose -f docker-compose.deploy.yml up -d --build --wait
 ```
 
-Отдельное имя проекта `tracker-deploy` изолирует контейнеры и том PostgreSQL от локального Compose. Nginx раздаёт собранный фронтенд на <http://localhost:83> и проксирует API, включая [проверку состояния](http://localhost:83/api/health) и [Swagger](http://localhost:83/api/docs). Порт `83` — единственный опубликованный порт. Для работы авторизации с внешнего адреса разместите перед ним HTTPS-прокси, чтобы браузер принимал refresh-cookie с `Secure`.
+Отдельное имя проекта `tracker-deploy` изолирует контейнеры и том PostgreSQL от локального Compose. На <http://localhost:83> Nginx проксирует запросы к собранному фронтенду в сервисе `web` и к API, включая [проверку состояния](http://localhost:83/api/health) и [Swagger](http://localhost:83/api/docs). Порт `83` — единственный опубликованный порт. Для работы авторизации с внешнего адреса разместите перед ним HTTPS-прокси, чтобы браузер принимал refresh-cookie с `Secure`.
 
 ## Локальная разработка
 
