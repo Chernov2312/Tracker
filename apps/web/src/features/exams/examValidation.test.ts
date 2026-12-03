@@ -30,7 +30,7 @@ describe('validateCreateExamForm', () => {
     expect(result.success).toBe(false);
     expect(result.errors).toEqual({
       title: 'Введите название предмета',
-      examDate: 'Укажите дату в формате ГГГГ-ММ-ДД',
+      examDate: 'Укажите корректную дату (4-значный год)',
       rawTicketsText: 'Вставьте хотя бы один билет или вопрос',
     });
   });
