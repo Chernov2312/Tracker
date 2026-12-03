@@ -18,6 +18,26 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+let pendingRefresh: Promise<string | null> | undefined;
+
+function deduplicatedRefresh(): Promise<string | null> {
+  pendingRefresh ??= fetch('/api/auth/refresh', {
+    method: 'POST',
+    credentials: 'same-origin',
+  })
+    .then(async (response) => {
+      if (!response.ok) return null;
+      const parsed = RefreshResponseSchema.safeParse(await response.json().catch(() => null));
+      return parsed.success ? parsed.data.accessToken : null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      pendingRefresh = undefined;
+    });
+
+  return pendingRefresh;
+}
+
 async function fetchCurrentUser(accessToken: string, signal?: AbortSignal): Promise<UserDto | null> {
   try {
     const response = await fetch('/api/auth/me', {
@@ -57,52 +77,36 @@ export function AuthProvider({
       return;
     }
 
+    let disposed = false;
     const controller = new AbortController();
 
     async function restoreSession() {
-      try {
-        const response = await fetch('/api/auth/refresh', {
-          method: 'POST',
-          credentials: 'same-origin',
-          signal: controller.signal,
-        });
+      const nextToken = await deduplicatedRefresh();
+      if (disposed) {
+        return;
+      }
 
-        if (!response.ok) {
-          setAccessToken(null);
-          setUser(null);
-          setStatus('unauthenticated');
-          return;
-        }
-
-        const parsed = RefreshResponseSchema.safeParse(await response.json().catch(() => null));
-        if (!parsed.success) {
-          setAccessToken(null);
-          setUser(null);
-          setStatus('unauthenticated');
-          return;
-        }
-
-        const nextUser = await fetchCurrentUser(parsed.data.accessToken, controller.signal);
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setAccessToken(parsed.data.accessToken);
-        setUser(nextUser);
-        setStatus('authenticated');
-      } catch {
-        if (controller.signal.aborted) {
-          return;
-        }
+      if (!nextToken) {
         setAccessToken(null);
         setUser(null);
         setStatus('unauthenticated');
+        return;
       }
+
+      const nextUser = await fetchCurrentUser(nextToken, controller.signal);
+      if (disposed) {
+        return;
+      }
+
+      setAccessToken(nextToken);
+      setUser(nextUser);
+      setStatus('authenticated');
     }
 
     void restoreSession();
 
     return () => {
+      disposed = true;
       controller.abort();
     };
   }, [initialStatus]);

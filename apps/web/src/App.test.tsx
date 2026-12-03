@@ -15,8 +15,6 @@ describe('App', () => {
   it('renders the layout and announces the connection and session state while loading', () => {
     const html = renderApp();
 
-    expect(html).toContain('<h1');
-    expect(html).toContain('Трекер подготовки к сессии');
     expect(html).toContain('href="#main-content"');
     expect(html).toContain('id="main-content"');
     expect(html).toContain('role="status"');
@@ -27,6 +25,8 @@ describe('App', () => {
   it('redirects unauthenticated users on private routes to the login form', () => {
     const html = renderApp({ initialPath: '/', initialAuthStatus: 'unauthenticated' });
 
+    expect(html).toContain('<h1');
+    expect(html).toContain('Трекер подготовки к сессии');
     expect(html).toContain('Вход');
     expect(html).toContain('id="login-email"');
     expect(html).toContain('id="login-password"');
@@ -44,7 +44,7 @@ describe('App', () => {
     expect(html).toContain('Создать аккаунт');
   });
 
-  it('renders the protected workspace and logout button for authenticated users', () => {
+  it('renders the protected workspace, create exam button, and logout button for authenticated users', () => {
     const html = renderApp({
       initialPath: '/',
       initialAuthStatus: 'authenticated',
@@ -56,6 +56,7 @@ describe('App', () => {
     });
 
     expect(html).toContain('Добро пожаловать, student@nsu.ru');
+    expect(html).toContain('Новый экзамен');
     expect(html).toContain('Выйти');
     expect(html).not.toContain('id="login-email"');
   });

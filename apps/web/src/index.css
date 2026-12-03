@@ -35,3 +35,7 @@
 .spring-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
+
+.spring-bar {
+  transition: width 460ms var(--spring);
+}
