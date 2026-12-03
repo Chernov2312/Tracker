@@ -20,6 +20,16 @@ docker compose up --build
 
 Отправляйте запросы авторизации из браузера через origin приложения. Для локальной разработки используйте `http://localhost:5173`. При развёртывании используйте HTTPS, чтобы браузер принимал refresh-cookie с `Secure`.
 
+## Заготовка деплоя через Nginx
+
+В корневом `.env` задайте `POSTGRES_PASSWORD` и сгенерируйте два разных JWT-ключа командой из раздела выше. Для пароля PostgreSQL используйте буквы, цифры, дефисы и подчёркивания, чтобы его можно было подставить в `DATABASE_URL`.
+
+```sh
+docker compose -f docker-compose.deploy.yml up -d --build --wait
+```
+
+Отдельное имя проекта `tracker-deploy` изолирует контейнеры и том PostgreSQL от локального Compose. Nginx раздаёт собранный фронтенд на <http://localhost:83> и проксирует API, включая [проверку состояния](http://localhost:83/api/health) и [Swagger](http://localhost:83/api/docs). Порт `83` — единственный опубликованный порт. Для работы авторизации с внешнего адреса разместите перед ним HTTPS-прокси, чтобы браузер принимал refresh-cookie с `Secure`.
+
 ## Локальная разработка
 
 Потребуются Node.js 22.12 или новее, npm, PostgreSQL и ключи JWT в корневом `.env`. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL`.
