@@ -48,6 +48,46 @@ describe('ExamTrackerPage', () => {
     expect(html).toContain('Теорема Лагранжа');
     expect(html).toContain('Повторить');
     expect(html).toContain('Поиск (/)');
+    expect(html).toContain('Не начат');
+    expect(html).toContain('В работе');
+  });
+
+  it('filters visible tickets by selected initial status', () => {
+    const extendedTickets: TicketDto[] = [
+      ...tickets,
+      {
+        id: 't-3',
+        examId: 'exam-1',
+        orderIndex: 3,
+        title: 'Ряд Тейлора',
+        status: 'not_started',
+        updatedAt: '2026-12-03T00:00:00.000Z',
+      },
+    ];
+
+    const notStartedHtml = renderToStaticMarkup(
+      <ExamTrackerPage
+        exam={exam}
+        tickets={extendedTickets}
+        initialFilter="not_started"
+        onStatusChange={() => undefined}
+      />,
+    );
+
+    expect(notStartedHtml).toContain('Ряд Тейлора');
+    expect(notStartedHtml).not.toContain('Предел последовательности');
+    expect(notStartedHtml).not.toContain('Теорема Лагранжа');
+
+    const emptyHtml = renderToStaticMarkup(
+      <ExamTrackerPage
+        exam={exam}
+        tickets={extendedTickets}
+        initialFilter="in_progress"
+        onStatusChange={() => undefined}
+      />,
+    );
+
+    expect(emptyHtml).toContain('По выбранному фильтру билетов не найдено.');
   });
 
   it('renders delete exam button when onDeleteExam is provided', () => {

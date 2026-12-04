@@ -2,6 +2,7 @@ import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
 import { Calendar, Clock, LayoutGrid, List, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
+import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
 import {
   calculateDaysRemaining,
   calculateProgress,
@@ -12,6 +13,7 @@ import {
 interface ExamTrackerPageProps {
   exam: ExamDto;
   tickets: TicketDto[];
+  initialFilter?: TicketFilter;
   isUpdatingTicketId?: string | null;
   updateError?: string | null;
   onStatusChange: (ticketId: string, nextStatus: TicketStatus) => void;
@@ -20,9 +22,7 @@ interface ExamTrackerPageProps {
 
 const FILTER_TABS: { value: TicketFilter; label: string }[] = [
   { value: 'all', label: 'Все' },
-  { value: 'repeat', label: 'Повторить' },
-  { value: 'in_progress', label: 'В работе' },
-  { value: 'done', label: 'Готов' },
+  ...TICKET_STATUS_LIST.map(({ value, label }) => ({ value, label })),
 ];
 
 function formatTicketNumber(orderIndex: number): string {
@@ -39,12 +39,13 @@ function formatDaysLabel(daysRemaining: number): string {
 export function ExamTrackerPage({
   exam,
   tickets,
+  initialFilter = 'all',
   isUpdatingTicketId = null,
   updateError = null,
   onStatusChange,
   onDeleteExam,
 }: ExamTrackerPageProps) {
-  const [filter, setFilter] = useState<TicketFilter>('all');
+  const [filter, setFilter] = useState<TicketFilter>(initialFilter);
   const [query, setQuery] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -144,7 +145,11 @@ export function ExamTrackerPage({
       </section>
 
       <section aria-label="Фильтры и поиск" className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Фильтр по статусу" className="inline-flex rounded-lg bg-zinc-100 p-1">
+        <div
+          role="tablist"
+          aria-label="Фильтр по статусу"
+          className="inline-flex flex-wrap rounded-lg bg-zinc-100 p-1"
+        >
           {FILTER_TABS.map((tab) => {
             const active = filter === tab.value;
             return (

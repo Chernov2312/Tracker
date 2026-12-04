@@ -57,11 +57,16 @@ describe('filterTickets', () => {
     makeTicket(1, 'Предел последовательности', 'done'),
     makeTicket(2, 'Теорема Ролля', 'repeat'),
     makeTicket(3, 'Интеграл Римана', 'in_progress'),
+    makeTicket(4, 'Ряд Тейлора', 'not_started'),
   ];
 
   it('filters by status and search query', () => {
+    expect(filterTickets(tickets, 'not_started', '').map((t) => t.orderIndex)).toEqual([4]);
+    expect(filterTickets(tickets, 'in_progress', '').map((t) => t.orderIndex)).toEqual([3]);
     expect(filterTickets(tickets, 'repeat', '').map((t) => t.orderIndex)).toEqual([2]);
+    expect(filterTickets(tickets, 'done', '').map((t) => t.orderIndex)).toEqual([1]);
     expect(filterTickets(tickets, 'all', 'ролля').map((t) => t.orderIndex)).toEqual([2]);
     expect(filterTickets(tickets, 'all', '#03').map((t) => t.orderIndex)).toEqual([3]);
+    expect(filterTickets(tickets, 'done', 'ролля')).toEqual([]);
   });
 });
