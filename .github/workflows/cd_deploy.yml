@@ -1,0 +1,59 @@
+name: Deploy Tracker
+
+on: workflow_call
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: poduction.env
+    concurrency:
+      group: tracker-production
+      cancel-in-progress: false
+    steps:
+      - name: Update Tracker over SSH
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        env:
+          DEPLOY_REPOSITORY: ${{ github.repository }}
+          DEPLOY_SHA: ${{ github.sha }}
+          ENV_SECRET: ${{ secrets.ENV_SECRET }}
+        with:
+          host: ${{ secrets.HOST || vars.HOST }}
+          username: ${{ secrets.HOST_USERNAME || vars.HOST_USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          envs: DEPLOY_REPOSITORY,DEPLOY_SHA,ENV_SECRET
+          command_timeout: 30m
+          script: |
+            set -eu
+            : "${ENV_SECRET:?Set ENV_SECRET to the contents of poduction.env}"
+
+            target="$HOME/Tracker"
+            repository="git@github.com:$DEPLOY_REPOSITORY.git"
+            if [ ! -d "$target/.git" ]; then
+              git clone --branch main --single-branch "$repository" "$target"
+            fi
+            cd "$target"
+            git fetch "$repository" refs/heads/main
+            if [ "$(git rev-parse FETCH_HEAD)" != "$DEPLOY_SHA" ]; then
+              echo 'Skipping deployment because main has advanced.'
+              exit 0
+            fi
+            git diff --quiet HEAD --
+            git checkout --detach "$DEPLOY_SHA"
+
+            umask 077
+            env_file=$(mktemp .env.ci.XXXXXXXX)
+            trap 'rm -f -- "$env_file"' EXIT
+            printf '%s' "$ENV_SECRET" > "$env_file"
+            unset ENV_SECRET
+
+            compose() {
+              docker compose --env-file "$env_file" -f docker-compose.deploy.yml \
+                -f docker-compose.deploy.https.yml "$@"
+            }
+            compose config --quiet
+            compose build
+            compose up -d --no-build --wait --wait-timeout 120
+            curl --fail --silent --show-error --max-time 10 --output /dev/null \
+              --resolve sparkwork.dpdns.org:443:127.0.0.1 https://sparkwork.dpdns.org/api/health
+            mv -f -- "$env_file" .env

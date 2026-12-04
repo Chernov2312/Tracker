@@ -19,3 +19,9 @@ flowchart LR
 ```
 
 Для внешнего доступа Compose-файл `docker-compose.deploy.https.yml` добавляет Nginx с TLS на порту `443` для `sparkwork.dpdns.org`. Сертификат и ключ подаются из каталога `TRACKER_TLS_CERT_DIR`. TLS-прокси передаёт адрес клиента и схему на внутренний порт `8080`. Внутренний Nginx принимает эти заголовки только на этом порту и передаёт их в API через `X-Real-IP`, `X-Forwarded-For` и `X-Forwarded-Proto`. Браузер обращается к фронтенду и API с одного HTTPS-origin и может отправлять защищённую refresh-cookie.
+
+## GitHub Actions
+
+- На push в `main` и ветки `hack_tm3-*` и на pull request в `main` выполняются ESLint для TypeScript, проверка типов, сборка, обычные тесты и интеграционные тесты PostgreSQL.
+- При push в `main` успешный прогон проверок разрешает выкладку этого коммита. Job использует GitHub Environment `poduction.env`. Секрет `ENV_SECRET` содержит текст `.env`.
+- Сервер получает `main` с GitHub после подключения по SSH. Выкладка выполняется, если SHA на GitHub совпадает с проверенным SHA. Compose обновляет проект `tracker-deploy` после проверки конфигурации и сборки образов. После готовности сервисов и ответа `/api/health` через HTTPS-прокси настройки сохраняются как `.env`.

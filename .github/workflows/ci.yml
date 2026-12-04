@@ -1,0 +1,26 @@
+name: CI and deployment
+
+on:
+  push:
+    branches:
+      - main
+      - 'hack_tm3-*'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    uses: ./.github/workflows/ci_typescript.yml
+
+  lint-and-test:
+    uses: ./.github/workflows/ci_linter_test.yml
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [typescript, lint-and-test]
+    uses: ./.github/workflows/cd_deploy.yml
+    secrets: inherit

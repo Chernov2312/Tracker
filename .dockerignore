@@ -3,6 +3,7 @@
 .codex
 .aws
 .env*
+poduction.env
 **/node_modules
 **/dist
 **/coverage
