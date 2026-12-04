@@ -68,6 +68,7 @@
 | `POST /api/exams` | Bearer и `CreateExamSchema` | `201`, созданный экзамен | В спецификации MVP |
 | `GET /api/exams/:id` | Bearer и UUID экзамена | `200`, `ExamDetailsResponseSchema` | `hack_tm3-18` |
 | `PATCH /api/tickets/:id` | Bearer, UUID билета и `UpdateTicketStatusSchema` | `200`, `UpdateTicketStatusResponseSchema` | `hack_tm3-18` |
+| `DELETE /api/exams/:id` | Bearer и UUID экзамена | `204`, пустое тело | `hack_tm3-29` |
 
 ### Чтение экзамена
 
@@ -96,6 +97,12 @@
   "daysLeft": 2
 }
 ```
+
+### Удаление экзамена
+
+`DELETE /api/exams/:id` удаляет экзамен и все его билеты. При успехе сервер возвращает `204 No Content`. Повторный запрос после удаления возвращает `404 NOT_FOUND`.
+
+Без действующей сессии сервер возвращает `401 UNAUTHORIZED`. Для неверного UUID возвращает `400 INVALID_INPUT`, для чужого экзамена — `403 FORBIDDEN`.
 
 ### Изменение статуса билета
 

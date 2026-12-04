@@ -224,6 +224,7 @@ describe('auth with PostgreSQL', () => {
     ]).returning({ id: tickets.id });
     const requests = [
       { method: 'GET', resource: 'exams', id: exam!.id, body: undefined },
+      { method: 'DELETE', resource: 'exams', id: exam!.id, body: undefined },
       { method: 'PATCH', resource: 'tickets', id: ticket!.id, body: JSON.stringify({ status: 'done' }) },
     ];
 
@@ -272,5 +273,32 @@ describe('auth with PostgreSQL', () => {
     expect(ExamDetailsResponseSchema.parse(await reloaded.json())).toMatchObject({
       tickets: [before.tickets[0], saved], progressPercent: 50, daysLeft: 0,
     });
+  });
+
+  it('deletes only the requested exam and its tickets', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const [removed, retained] = await db.insert(exams).values([
+      { userId: owner.user.id, title: 'Exam to delete', examDate: '2027-01-15' },
+      { userId: owner.user.id, title: 'Exam to keep', examDate: '2027-01-15' },
+    ]).returning({ id: exams.id });
+    await db.insert(tickets).values([
+      { examId: removed!.id, title: 'Ticket to delete', orderIndex: 1 },
+      { examId: retained!.id, title: 'Ticket to keep', orderIndex: 1 },
+    ]);
+
+    const headers = bearer(owner.accessToken);
+    const path = `/api/exams/${removed!.id}`;
+    const response = await app.request(path, { method: 'DELETE', headers });
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe('');
+    expect(await db.select().from(tickets).where(eq(tickets.examId, removed!.id))).toEqual([]);
+
+    const repeated = await app.request(path, { method: 'DELETE', headers });
+    expect(repeated.status).toBe(404);
+    expect(await repeated.json()).toEqual({ code: 'NOT_FOUND' });
+    const remaining = await app.request(`/api/exams/${retained!.id}`, { headers });
+    expect(remaining.status).toBe(200);
+    expect(ExamDetailsResponseSchema.parse(await remaining.json()).tickets)
+      .toEqual([expect.objectContaining({ title: 'Ticket to keep' })]);
   });
 });
