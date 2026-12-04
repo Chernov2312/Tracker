@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { HealthResponseSchema, type TicketStatus, type UserDto } from '@tracker/shared';
+import { type ExamDto, HealthResponseSchema, type TicketStatus, type UserDto } from '@tracker/shared';
 import { BookOpen, ChevronDown, Loader2, LogOut, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthProvider, type AuthStatus, useAuth } from './features/auth/AuthContext.js';
 import { LoginForm } from './features/auth/LoginForm.js';
 import { RegisterForm } from './features/auth/RegisterForm.js';
 import { CreateExamDialog } from './features/exams/CreateExamDialog.js';
+import { DeleteExamDialog } from './features/exams/DeleteExamDialog.js';
 import { ExamTrackerPage } from './features/exams/ExamTrackerPage.js';
 import {
+  deleteExam,
   type ExamDetailsResponse,
   fetchExamDetails,
   fetchExams,
@@ -118,6 +120,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   const [path, setPath] = useState<string>(() => initialPath ?? getBrowserPath());
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const queryClient = useQueryClient();
   const { status, accessToken, user, setSession, logout } = useAuth();
@@ -180,6 +183,21 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['exam', activeExamId, accessToken] });
+    },
+  });
+
+  const deleteExamMutation = useMutation({
+    mutationFn: (examId: string) => deleteExam(examId, accessToken),
+    onSuccess: (_data, deletedExamId) => {
+      const remainingExams = (
+        queryClient.getQueryData<ExamDto[]>(['exams', accessToken]) ?? []
+      ).filter((item) => item.id !== deletedExamId);
+
+      queryClient.setQueryData<ExamDto[]>(['exams', accessToken], remainingExams);
+      queryClient.removeQueries({ queryKey: ['exam', deletedExamId, accessToken] });
+      setSelectedExamId(remainingExams[0]?.id ?? null);
+      setDeleteDialogOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
     },
   });
 
@@ -301,6 +319,10 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           onStatusChange={(ticketId, nextStatus) =>
             updateTicketMutation.mutate({ ticketId, nextStatus })
           }
+          onDeleteExam={() => {
+            deleteExamMutation.reset();
+            setDeleteDialogOpen(true);
+          }}
         />
       );
     }
@@ -412,6 +434,18 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onCreated={(created) => {
           setSelectedExamId(created.id);
           void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
+        }}
+      />
+      <DeleteExamDialog
+        open={deleteDialogOpen && Boolean(activeExam)}
+        examTitle={activeExam?.title ?? ''}
+        isDeleting={deleteExamMutation.isPending}
+        error={deleteExamMutation.isError ? deleteExamMutation.error.message : null}
+        onClose={() => setDeleteDialogOpen(false)}
+        onConfirm={() => {
+          if (activeExam) {
+            deleteExamMutation.mutate(activeExam.id);
+          }
         }}
       />
     </div>

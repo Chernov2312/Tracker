@@ -120,3 +120,21 @@ export async function updateTicketStatus(
 
   return ticket;
 }
+
+export async function deleteExam(examId: string, accessToken: string | null): Promise<void> {
+  const response = await fetch(`/api/exams/${encodeURIComponent(examId)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (response.status === 404) {
+    throw new Error('Экзамен не найден или уже удалён.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось удалить экзамен.');
+  }
+}

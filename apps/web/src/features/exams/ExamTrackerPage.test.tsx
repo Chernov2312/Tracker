@@ -49,4 +49,18 @@ describe('ExamTrackerPage', () => {
     expect(html).toContain('Повторить');
     expect(html).toContain('Поиск (/)');
   });
+
+  it('renders delete exam button when onDeleteExam is provided', () => {
+    const html = renderToStaticMarkup(
+      <ExamTrackerPage
+        exam={exam}
+        tickets={tickets}
+        onStatusChange={() => undefined}
+        onDeleteExam={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('Удалить экзамен Матанализ');
+    expect(html).toContain('Удалить');
+  });
 });

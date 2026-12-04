@@ -1,5 +1,5 @@
 import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
-import { Calendar, Clock, LayoutGrid, List, Search } from 'lucide-react';
+import { Calendar, Clock, LayoutGrid, List, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import {
@@ -15,6 +15,7 @@ interface ExamTrackerPageProps {
   isUpdatingTicketId?: string | null;
   updateError?: string | null;
   onStatusChange: (ticketId: string, nextStatus: TicketStatus) => void;
+  onDeleteExam?: () => void;
 }
 
 const FILTER_TABS: { value: TicketFilter; label: string }[] = [
@@ -41,6 +42,7 @@ export function ExamTrackerPage({
   isUpdatingTicketId = null,
   updateError = null,
   onStatusChange,
+  onDeleteExam,
 }: ExamTrackerPageProps) {
   const [filter, setFilter] = useState<TicketFilter>('all');
   const [query, setQuery] = useState('');
@@ -74,10 +76,21 @@ export function ExamTrackerPage({
 
   return (
     <div className="animate-enter space-y-6">
-      <div>
+      <div className="flex items-start justify-between gap-4">
         <h1 className="text-balance text-3xl font-bold tracking-tight text-zinc-950">
           {exam.title}
         </h1>
+        {onDeleteExam && (
+          <button
+            type="button"
+            onClick={onDeleteExam}
+            aria-label={`Удалить экзамен ${exam.title}`}
+            className="spring-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+          >
+            <Trash2 aria-hidden="true" className="size-3.5" />
+            <span>Удалить</span>
+          </button>
+        )}
       </div>
 
       <section
