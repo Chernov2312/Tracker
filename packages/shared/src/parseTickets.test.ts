@@ -31,4 +31,15 @@ describe('parseTicketsText', () => {
     ]);
     expect(parseTicketsText('   \n\t\n  ')).toEqual([]);
   });
+
+  it('preserves literal prefixes and duplicate questions', () => {
+    const input = '3.14 в вычислениях\n-производная\n*\n10 -\n1) Повтор\n2. Повтор';
+
+    expect(parseTicketsText(input)).toEqual([
+      { orderIndex: 1, title: '3.14 в вычислениях' },
+      { orderIndex: 2, title: '-производная' },
+      { orderIndex: 3, title: 'Повтор' },
+      { orderIndex: 4, title: 'Повтор' },
+    ]);
+  });
 });

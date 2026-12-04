@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import type { ExamDto } from '@tracker/shared';
+import { parseTicketsText, type CreateExamInput, type ExamDto } from '@tracker/shared';
 import { AlertCircle, Calendar, FileText, Loader2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
@@ -7,7 +7,6 @@ import {
   type CreateExamFormValues,
   validateCreateExamForm,
 } from './examValidation.js';
-import { parseTicketsText } from './parseTickets.js';
 
 interface CreateExamDialogProps {
   open: boolean;
@@ -21,7 +20,7 @@ function formatTicketNumber(index: number): string {
 }
 
 async function submitCreateExam(
-  input: { title: string; examDate: string; rawTicketsText: string },
+  input: CreateExamInput,
   accessToken?: string | null,
 ): Promise<ExamDto> {
   const headers: Record<string, string> = {
@@ -79,7 +78,7 @@ export function CreateExamDialog({
   );
 
   const mutation = useMutation({
-    mutationFn: (payload: { title: string; examDate: string; rawTicketsText: string }) =>
+    mutationFn: (payload: CreateExamInput) =>
       submitCreateExam(payload, accessToken),
     onSuccess: (exam) => {
       setValues({ title: '', examDate: '', rawTicketsText: '' });

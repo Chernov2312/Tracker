@@ -13,10 +13,12 @@ const examOwner = vi.fn();
 const ticketOwner = vi.fn();
 const findExam = vi.fn<TrackerStore['findExam']>();
 const updateTicketStatus = vi.fn<TrackerStore['updateTicketStatus']>();
+const listExams = vi.fn<TrackerStore['listExams']>();
+const createExam = vi.fn<TrackerStore['createExam']>();
 const app = createApp(
   { register, refresh, login, logout, authenticate },
   { exam: examOwner, ticket: ticketOwner },
-  { findExam, updateTicketStatus },
+  { findExam, updateTicketStatus, listExams, createExam },
 );
 
 describe('GET /api/health', () => {
@@ -37,13 +39,15 @@ describe('Swagger API', () => {
     expect(document.openapi).toBe('3.1.0');
     expect(Object.keys(document.paths).sort()).toEqual([
       '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/refresh', '/api/auth/register',
-      '/api/exams/{id}', '/api/health', '/api/tickets/{id}',
+      '/api/exams', '/api/exams/{id}', '/api/health', '/api/tickets/{id}',
     ]);
     expect(document.paths['/api/auth/register'].post.responses['201'].headers).toHaveProperty('Set-Cookie');
     expect(document.paths['/api/auth/refresh'].post.security).toEqual([{ refreshCookie: [] }]);
     expect(document.paths['/api/auth/logout'].post.security).toContainEqual({});
     expect(document.paths['/api/auth/logout'].post.responses['204']).not.toHaveProperty('content');
     expect(document.paths['/api/auth/me'].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(document.paths['/api/exams'].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(Object.keys(document.paths['/api/exams'].post.responses)).toEqual(['201', '400', '401', '413']);
     expect(document.paths['/api/exams/{id}'].get.parameters[0]).toMatchObject({
       name: 'id', in: 'path', required: true, schema: { format: 'uuid' },
     });
@@ -178,6 +182,59 @@ describe('/api tracker', () => {
     updatedAt: user.createdAt,
   } as const;
   const bearer = { Authorization: 'Bearer access-token' };
+
+  const postExam = (body: string, headers: Record<string, string> = bearer) => app.request('/api/exams', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body,
+  });
+
+  it('requires authentication to list or create exams', async () => {
+    expect((await app.request('/api/exams')).status).toBe(401);
+    expect((await postExam('{}', {})).status).toBe(401);
+  });
+
+  it('lists exams for the current user', async () => {
+    authenticate.mockResolvedValueOnce(user);
+    listExams.mockResolvedValueOnce([exam]);
+
+    const response = await app.request('/api/exams', { headers: bearer });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({ exams: [exam] });
+    expect(listExams).toHaveBeenLastCalledWith(user.id);
+  });
+
+  it('creates an exam with 25 ordered tickets and uses the authenticated owner', async () => {
+    authenticate.mockResolvedValueOnce(user);
+    createExam.mockResolvedValueOnce(exam);
+    const questions = Array.from({ length: 25 }, (_, index) => `${index + 9}) Question ${index + 1}`);
+    const response = await postExam(JSON.stringify({
+      title: ` ${exam.title} `, examDate: exam.examDate, userId: ticket.id,
+      rawTicketsText: ['  ', ...questions, '50.'].join('\r\n'),
+    }));
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ exam });
+    expect(createExam).toHaveBeenLastCalledWith(user.id, { title: exam.title, examDate: exam.examDate },
+      questions.map((_, index) => ({ orderIndex: index + 1, title: `Question ${index + 1}` })));
+  });
+
+  it.each([
+    ['malformed JSON', '{', 400],
+    ['an empty parsed list', JSON.stringify({ title: 'Math', examDate: '2026-12-05', rawTicketsText: '1.\n-\n*' }), 400],
+    ['an invalid date', JSON.stringify({ title: 'Math', examDate: '2026-02-29', rawTicketsText: 'Question' }), 400],
+    ['a null character', JSON.stringify({ title: 'Math', examDate: '2026-12-05', rawTicketsText: 'A\0B' }), 400],
+    ['a body over 16 KiB', JSON.stringify({ title: 'Math', examDate: '2026-12-05', rawTicketsText: 'é'.repeat(8192) }), 413],
+  ])('rejects %s when creating an exam', async (_name, body, status) => {
+    authenticate.mockResolvedValueOnce(user);
+    createExam.mockClear();
+
+    const response = await postExam(body);
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ code: 'INVALID_INPUT' });
+    expect(createExam).not.toHaveBeenCalled();
+  });
 
   it('rounds progress and counts calendar days from UTC midnight', async () => {
     vi.setSystemTime(new Date('2026-12-03T23:59:00Z'));

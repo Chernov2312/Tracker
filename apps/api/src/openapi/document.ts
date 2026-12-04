@@ -1,5 +1,6 @@
 import {
-  AuthErrorSchema, ExamDetailsResponseSchema, HealthResponseSchema, LoginSchema, MeResponseSchema,
+  AuthErrorSchema, CreateExamResponseSchema, CreateExamSchema, ExamDetailsResponseSchema,
+  HealthResponseSchema, ListExamsResponseSchema, LoginSchema, MeResponseSchema,
   RefreshResponseSchema, RegisterResponseSchema, RegisterSchema, ResourceIdSchema,
   UpdateTicketStatusResponseSchema, UpdateTicketStatusSchema,
   type AuthError, type ResourceAccessError,
@@ -14,6 +15,9 @@ const schemas = {
   AuthSession: z.toJSONSchema(RegisterResponseSchema),
   RefreshResponse: z.toJSONSchema(RefreshResponseSchema),
   CurrentUser: z.toJSONSchema(MeResponseSchema),
+  CreateExam: z.toJSONSchema(CreateExamSchema, { io: 'input' }),
+  CreatedExam: z.toJSONSchema(CreateExamResponseSchema),
+  ExamList: z.toJSONSchema(ListExamsResponseSchema),
   ExamDetails: z.toJSONSchema(ExamDetailsResponseSchema),
   UpdateTicketStatus: z.toJSONSchema(UpdateTicketStatusSchema, { io: 'input' }),
   UpdatedTicket: z.toJSONSchema(UpdateTicketStatusResponseSchema),
@@ -148,6 +152,31 @@ export const openApiDocument = {
             headers: { ...noStore, 'Set-Cookie': { ...refreshCookieHeader, description: `Очистка cookie ${REFRESH_COOKIE}.` } },
           },
           403: forbiddenOrigin,
+        },
+      },
+    },
+    '/api/exams': {
+      get: {
+        tags: ['Трекер'], summary: 'Получить список своих экзаменов', security: bearerAuth,
+        responses: {
+          200: { ...jsonResponse('Экзамены от новых к старым.', 'ExamList'), headers: noStore },
+          401: bearerError,
+        },
+      },
+      post: {
+        tags: ['Трекер'], summary: 'Создать экзамен со списком билетов', security: bearerAuth,
+        requestBody: {
+          required: true,
+          description: 'Один билет на строку. Тело до 16 КиБ.',
+          content: jsonContent('CreateExam', {
+            title: 'Матанализ', examDate: '2026-12-05', rawTicketsText: '1. Предел функции\n2. Непрерывность',
+          }),
+        },
+        responses: {
+          201: { ...jsonResponse('Экзамен и билеты сохранены.', 'CreatedExam'), headers: noStore },
+          400: errorResponse('INVALID_INPUT', 'Неверный Content-Type, JSON, поля или пустой список билетов.'),
+          401: bearerError,
+          413: bodyTooLarge,
         },
       },
     },
