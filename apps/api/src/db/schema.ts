@@ -23,7 +23,7 @@ export const exams = pgTable('exams', {
   title: text().notNull(),
   examDate: date('exam_date').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index().on(table.userId)]);
+}, (table) => [index().on(table.userId, table.createdAt, table.id)]);
 
 export const tickets = pgTable('tickets', {
   id: uuid().primaryKey().defaultRandom(),

@@ -47,11 +47,14 @@ export const ResourceAccessErrorSchema = z.object({
 export type ResourceAccessError = z.infer<typeof ResourceAccessErrorSchema>;
 export const ResourceIdSchema = z.uuid();
 
+const postgresText = z.string().regex(/^[^\u0000]*$/);
+
 export const CreateExamSchema = z.object({
-  title: z.string().trim().min(1),
+  title: postgresText.trim().min(1),
   examDate: z.iso.date(),
-  rawTicketsText: z.string(),
+  rawTicketsText: postgresText,
 });
+export type CreateExamInput = z.infer<typeof CreateExamSchema>;
 
 export const UpdateTicketStatusSchema = z.object({ status: TicketStatusSchema });
 
@@ -63,6 +66,12 @@ export const ExamDtoSchema = z.object({
   createdAt: z.iso.datetime(),
 });
 export type ExamDto = z.infer<typeof ExamDtoSchema>;
+
+export const CreateExamResponseSchema = z.object({ exam: ExamDtoSchema });
+export type CreateExamResponse = z.infer<typeof CreateExamResponseSchema>;
+
+export const ListExamsResponseSchema = z.object({ exams: z.array(ExamDtoSchema) });
+export type ListExamsResponse = z.infer<typeof ListExamsResponseSchema>;
 
 export const TicketDtoSchema = z.object({
   id: ResourceIdSchema,

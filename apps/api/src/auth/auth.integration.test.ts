@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import {
-  AuthErrorSchema, ExamDetailsResponseSchema, LoginResponseSchema, MeResponseSchema,
+  AuthErrorSchema, CreateExamResponseSchema, ExamDetailsResponseSchema, ListExamsResponseSchema,
+  LoginResponseSchema, MeResponseSchema,
   RefreshResponseSchema, RegisterResponseSchema, UpdateTicketStatusResponseSchema,
 } from '@tracker/shared';
 import { eq, inArray } from 'drizzle-orm';
@@ -38,8 +39,6 @@ describe('auth with PostgreSQL', () => {
       createPostgresResourceOwners(db),
       createPostgresTrackerStore(db),
     );
-    // The exam list guard can be exercised before the list handler is implemented.
-    app.get('/api/exams', (c) => c.json({ userId: c.get('currentUser').id }));
   }, 180_000);
 
   afterAll(async () => {
@@ -209,6 +208,42 @@ describe('auth with PostgreSQL', () => {
     expect((await logout(cookieFrom(renewed))).status).toBe(204);
     expect((await logout('')).status).toBe(204);
     expect((await me(registered.accessToken)).status).toBe(200);
+  });
+
+  it('imports 25 tickets and lists only the current user’s exams from newest to oldest', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const visitor = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const [older] = await db.insert(exams).values({
+      userId: owner.user.id, title: 'Older exam', examDate: '2000-01-01', createdAt: new Date('2000-01-01'),
+    }).returning({ id: exams.id });
+    const titles = Array.from({ length: 25 }, (_, index) => `Question ${index + 1}`);
+    const response = await app.request('/api/exams', {
+      method: 'POST',
+      headers: { ...bearer(owner.accessToken), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Imported exam',
+        examDate: '2027-01-15',
+        rawTicketsText: [...titles.map((title, index) => `${index + 3}. ${title}`), '', '-'].join('\r\n'),
+      }),
+    });
+    expect(response.status).toBe(201);
+    const { exam } = CreateExamResponseSchema.parse(await response.json());
+    expect(exam).toMatchObject({ userId: owner.user.id, title: 'Imported exam', examDate: '2027-01-15' });
+
+    const details = await app.request(`/api/exams/${exam.id}`, { headers: bearer(owner.accessToken) });
+    expect(details.status).toBe(200);
+    const imported = ExamDetailsResponseSchema.parse(await details.json());
+    expect(imported.progressPercent).toBe(0);
+    expect(imported.tickets.map(({ title, orderIndex, status }) => ({ title, orderIndex, status })))
+      .toEqual(titles.map((title, index) => ({ title, orderIndex: index + 1, status: 'not_started' })));
+
+    const list = async (token: string) => {
+      const response = await app.request('/api/exams', { headers: bearer(token) });
+      expect(response.status).toBe(200);
+      return ListExamsResponseSchema.parse(await response.json()).exams;
+    };
+    expect((await list(owner.accessToken)).map(({ id }) => id)).toEqual([exam.id, older!.id]);
+    expect(await list(visitor.accessToken)).toEqual([]);
   });
 
   it('isolates tracker data and persists status changes that affect progress', async () => {

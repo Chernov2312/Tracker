@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPostgresTrackerStore } from '../tracker/postgresStore.js';
 import { createDb, migrateDb } from './index.js';
 import { exams, tickets, users } from './schema.js';
 
@@ -63,6 +64,18 @@ describe('migrated PostgreSQL schema', () => {
         .returning({ status: tickets.status });
       expect(rows).toEqual([{ status }]);
     }
+  });
+
+  it('rolls back the exam if PostgreSQL rejects a ticket', async () => {
+    const [user] = await insertUser().returning({ id: users.id });
+    const tracker = createPostgresTrackerStore(db);
+
+    await expect(tracker.createExam(user!.id, { title: 'Calculus', examDate: '2027-01-15' }, [
+      { orderIndex: 1, title: 'Integrals' },
+      { orderIndex: 2_147_483_648, title: 'Derivatives' },
+    ])).rejects.toMatchObject({ cause: { code: '22003' } });
+
+    expect(await tracker.listExams(user!.id)).toEqual([]);
   });
 
   it('rejects ticket statuses outside the PostgreSQL enum', async () => {

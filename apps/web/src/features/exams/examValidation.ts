@@ -1,11 +1,6 @@
-import { CreateExamSchema } from '@tracker/shared';
-import { parseTicketsText } from './parseTickets.js';
+import { CreateExamSchema, parseTicketsText, type CreateExamInput } from '@tracker/shared';
 
-export interface CreateExamFormValues {
-  title: string;
-  examDate: string;
-  rawTicketsText: string;
-}
+export type CreateExamFormValues = CreateExamInput;
 
 export interface CreateExamFieldErrors {
   title?: string;
@@ -16,11 +11,7 @@ export interface CreateExamFieldErrors {
 export type CreateExamValidationResult =
   | {
       success: true;
-      data: {
-        title: string;
-        examDate: string;
-        rawTicketsText: string;
-      };
+      data: CreateExamInput;
       errors: CreateExamFieldErrors;
     }
   | {
@@ -45,7 +36,9 @@ export function validateCreateExamForm(values: CreateExamFormValues): CreateExam
   }
 
   const parsedTickets = parseTicketsText(values.rawTicketsText);
-  if (parsedTickets.length === 0) {
+  if (!CreateExamSchema.shape.rawTicketsText.safeParse(values.rawTicketsText).success) {
+    errors.rawTicketsText = 'Удалите недопустимые символы из списка билетов';
+  } else if (parsedTickets.length === 0) {
     errors.rawTicketsText = 'Вставьте хотя бы один билет или вопрос';
   }
 
