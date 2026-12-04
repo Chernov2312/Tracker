@@ -162,6 +162,15 @@ export const openApiDocument = {
           ...trackerAccessErrors,
         },
       },
+      delete: {
+        tags: ['Трекер'], summary: 'Удалить экзамен и его билеты', security: bearerAuth,
+        parameters: [{ ...idParameter, description: 'UUID экзамена.' }],
+        responses: {
+          204: { description: 'Экзамен и его билеты удалены.' },
+          400: errorResponse('INVALID_INPUT', 'Неверный UUID экзамена.'),
+          ...trackerAccessErrors,
+        },
+      },
     },
     '/api/tickets/{id}': {
       patch: {

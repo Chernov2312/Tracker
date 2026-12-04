@@ -6,6 +6,7 @@ import { exams, tickets } from '../db/schema.js';
 export type TrackerStore = {
   findExam(userId: string, examId: string): Promise<{ exam: ExamDto; tickets: TicketDto[] } | null>;
   updateTicketStatus(userId: string, ticketId: string, status: TicketStatus): Promise<TicketDto | null>;
+  deleteExam(userId: string, examId: string): Promise<boolean>;
 };
 
 function toTicketDto(ticket: typeof tickets.$inferSelect): TicketDto {
@@ -35,6 +36,13 @@ export function createPostgresTrackerStore(db: Db): TrackerStore {
         .returning();
 
       return ticket ? toTicketDto(ticket) : null;
+    },
+
+    async deleteExam(userId, examId) {
+      const [exam] = await db.delete(exams)
+        .where(and(eq(exams.id, examId), eq(exams.userId, userId)))
+        .returning({ id: exams.id });
+      return exam !== undefined;
     },
   };
 }
