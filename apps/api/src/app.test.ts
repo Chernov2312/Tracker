@@ -12,13 +12,14 @@ const authenticate = vi.fn<AuthService['authenticate']>();
 const examOwner = vi.fn();
 const ticketOwner = vi.fn();
 const findExam = vi.fn<TrackerStore['findExam']>();
+const deleteExam = vi.fn<TrackerStore['deleteExam']>();
 const updateTicketStatus = vi.fn<TrackerStore['updateTicketStatus']>();
 const listExams = vi.fn<TrackerStore['listExams']>();
 const createExam = vi.fn<TrackerStore['createExam']>();
 const app = createApp(
   { register, refresh, login, logout, authenticate },
   { exam: examOwner, ticket: ticketOwner },
-  { findExam, updateTicketStatus, listExams, createExam },
+  { findExam, updateTicketStatus, listExams, createExam, deleteExam },
 );
 
 describe('GET /api/health', () => {
@@ -51,6 +52,10 @@ describe('Swagger API', () => {
     expect(document.paths['/api/exams/{id}'].get.parameters[0]).toMatchObject({
       name: 'id', in: 'path', required: true, schema: { format: 'uuid' },
     });
+    const removeExam = document.paths['/api/exams/{id}'].delete;
+    expect(removeExam.security).toEqual([{ bearerAuth: [] }]);
+    expect(Object.keys(removeExam.responses)).toEqual(['204', '400', '401', '403', '404']);
+    expect(removeExam.responses['204']).not.toHaveProperty('content');
     const patch = document.paths['/api/tickets/{id}'].patch;
     expect(patch.security).toEqual([{ bearerAuth: [] }]);
     expect(Object.keys(patch.responses)).toEqual(['200', '400', '401', '403', '404', '413']);
@@ -234,6 +239,21 @@ describe('/api tracker', () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({ code: 'INVALID_INPUT' });
     expect(createExam).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [true, 204, ''],
+    [false, 404, '{"code":"NOT_FOUND"}'],
+  ])('returns the delete result (store returned %s)', async (deleted, status, body) => {
+    authenticate.mockResolvedValueOnce(user);
+    examOwner.mockResolvedValueOnce(user.id);
+    deleteExam.mockResolvedValueOnce(deleted);
+
+    const response = await app.request(`/api/exams/${exam.id}`, { method: 'DELETE', headers: bearer });
+
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe(body);
+    expect(deleteExam).toHaveBeenLastCalledWith(user.id, exam.id);
   });
 
   it('rounds progress and counts calendar days from UTC midnight', async () => {

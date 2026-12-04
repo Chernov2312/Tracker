@@ -66,5 +66,12 @@ export function createTrackerRoutes(store: TrackerStore) {
     return c.json<UpdateTicketStatusResponse>({ ticket });
   });
 
+  tracker.delete('/exams/:id', async (c) => {
+    const deleted = await store.deleteExam(c.get('currentUser').id, c.req.param('id'));
+    if (!deleted) return c.json<ResourceAccessError>({ code: 'NOT_FOUND' }, 404);
+
+    return c.body(null, 204);
+  });
+
   return tracker;
 }

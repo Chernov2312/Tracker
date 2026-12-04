@@ -30,9 +30,23 @@ docker compose up --build
 docker compose -f docker-compose.deploy.yml up -d --build --wait
 ```
 
-Отдельное имя проекта `tracker-deploy` изолирует контейнеры и том PostgreSQL от локального Compose. На <http://localhost:83> Nginx проксирует запросы к собранному фронтенду в сервисе `web` и к API, включая [проверку состояния](http://localhost:83/api/health) и [Swagger](http://localhost:83/api/docs). Порт `83` — единственный опубликованный порт. Для работы авторизации с внешнего адреса разместите перед ним HTTPS-прокси, чтобы браузер принимал refresh-cookie с `Secure`.
+Отдельное имя проекта `tracker-deploy` изолирует контейнеры и том PostgreSQL от локального Compose. На <http://127.0.0.1:83> Nginx проксирует запросы к собранному фронтенду в сервисе `web` и к API, включая [проверку состояния](http://127.0.0.1:83/api/health) и [Swagger](http://127.0.0.1:83/api/docs). Этот порт доступен с хоста.
 
 Запросы к API распределяются между `api` и `api-2`. `api-backup` запущен и принимает трафик, когда оба основных экземпляра недоступны.
+
+### Доступ по HTTPS
+
+Настройте DNS для `sparkwork.dpdns.org` и укажите в `.env` абсолютный путь `TRACKER_TLS_CERT_DIR` к каталогу с сертификатом `fullchain.pem` и приватным ключом `privkey.pem`. Храните их вне репозитория. Добавьте второй Compose-файл при запуске.
+
+```sh
+docker compose -f docker-compose.deploy.yml -f docker-compose.deploy.https.yml up -d --build --wait
+```
+
+Этот вариант публикует порт `443`. Открывайте приложение по адресу `https://sparkwork.dpdns.org`, чтобы браузер мог отправлять refresh-cookie с атрибутом `Secure`. После обновления сертификата перезагрузите конфигурацию TLS-прокси.
+
+```sh
+docker compose -f docker-compose.deploy.yml -f docker-compose.deploy.https.yml exec nginx-https nginx -s reload
+```
 
 ## Локальная разработка
 
