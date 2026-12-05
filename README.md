@@ -52,11 +52,11 @@ docker compose -f docker-compose.deploy.yml -f docker-compose.deploy.https.yml e
 
 GitHub Actions запускает проверки при push в `main` и ветки `hack_tm3-*` и при pull request в `main`. Workflow `ci.yml` вызывает `ci_typescript.yml` для проверки типов и сборки и `ci_linter_test.yml` для линтинга и тестов. При push в `main` оба прогона должны пройти, чтобы запустился `cd_deploy.yml`.
 
-В GitHub Environment `poduction.env` настройте следующие значения.
+В GitHub Environment `production.env` настройте следующие значения.
 
 | Имя | Значение |
 | --- | --- |
-| `ENV_SECRET` | Секрет с полным текстом файла `poduction.env`, включая `TRACKER_TLS_CERT_DIR`. |
+| `ENV_SECRET` | Секрет с полным текстом файла `production.env`, включая `TRACKER_TLS_CERT_DIR`. |
 | `HOST`, `HOST_USERNAME` | SSH-хост и пользователь. Можно задать переменными окружения или секретами. |
 | `SSH_PRIVATE_KEY` | Секрет с приватным ключом для входа на сервер. Его публичная часть должна быть разрешена для `HOST_USERNAME` в `authorized_keys`. |
 

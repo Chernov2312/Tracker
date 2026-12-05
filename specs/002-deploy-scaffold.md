@@ -23,5 +23,5 @@ flowchart LR
 ## GitHub Actions
 
 - На push в `main` и ветки `hack_tm3-*` и на pull request в `main` выполняются ESLint для TypeScript, проверка типов, сборка, обычные тесты и интеграционные тесты PostgreSQL.
-- При push в `main` успешный прогон проверок разрешает выкладку этого коммита. Job использует GitHub Environment `poduction.env`. Секрет `ENV_SECRET` содержит текст `.env`.
+- При push в `main` успешный прогон проверок разрешает выкладку этого коммита. Job использует GitHub Environment `production.env`. Секрет `ENV_SECRET` содержит текст `.env`.
 - Сервер получает `main` с GitHub после подключения по SSH. Выкладка выполняется, если SHA на GitHub совпадает с проверенным SHA. Compose обновляет проект `tracker-deploy` после проверки конфигурации и сборки образов. После готовности сервисов и ответа `/api/health` через HTTPS-прокси настройки сохраняются как `.env`.

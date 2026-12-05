@@ -6,7 +6,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    environment: poduction.env
+    environment: production.env
     concurrency:
       group: tracker-production
       cancel-in-progress: false
@@ -25,7 +25,7 @@ jobs:
           command_timeout: 30m
           script: |
             set -eu
-            : "${ENV_SECRET:?Set ENV_SECRET to the contents of poduction.env}"
+            : "${ENV_SECRET:?Set ENV_SECRET to the contents of production.env}"
 
             target="$HOME/Tracker"
             repository="git@github.com:$DEPLOY_REPOSITORY.git"
