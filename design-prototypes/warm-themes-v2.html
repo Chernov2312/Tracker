@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Трекер сессии v2 — Warm Cream & Fish Charcoal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F4F0E8;
+      --surface: #FBF9F5;
+      --surface-elevated: #FFFFFF;
+      --surface-muted: #EAE4D9;
+      --border: #DDD6C8;
+      --border-subtle: #E8E2D6;
+      --text: #1C1917;
+      --text-secondary: #57524B;
+      --text-muted: #7D776E;
+      --cta-bg: #1C1917;
+      --cta-fg: #FBF9F5;
+      --cta-hover: #2F2B28;
+
+      --st-not-dot: #A8A29E; --st-not-bg: #EAE4D9; --st-not-fg: #57524B; --st-not-bd: #DDD6C8;
+      --st-prog-dot: #2563EB; --st-prog-bg: #E8F0FE; --st-prog-fg: #1D4ED8; --st-prog-bd: #BFDBFE;
+      --st-rep-dot: #D97706; --st-rep-bg: #FEF3DC; --st-rep-fg: #B45309; --st-rep-bd: #FDE0A6;
+      --st-done-dot: #059669; --st-done-bg: #E4F5EC; --st-done-fg: #047857; --st-done-bd: #B7E4CE;
+
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html.dark {
+      --bg: #1D1D1C;
+      --surface: #262422;
+      --surface-elevated: #2F2D2A;
+      --surface-muted: #2F2D2A;
+      --border: #3A3733;
+      --border-subtle: #2E2B28;
+      --text: #F3EFE8;
+      --text-secondary: #B8B2A8;
+      --text-muted: #857F77;
+      --cta-bg: #F5F2EC;
+      --cta-fg: #1D1D1C;
+      --cta-hover: #E5DFD5;
+
+      --st-not-dot: #857F77; --st-not-bg: #2B2926; --st-not-fg: #B8B2A8; --st-not-bd: #3D3935;
+      --st-prog-dot: #7AA2F7; --st-prog-bg: #2B2926; --st-prog-fg: #E6E1D9; --st-prog-bd: #3D3935;
+      --st-rep-dot: #E5A952; --st-rep-bg: #2B2926; --st-rep-fg: #E6E1D9; --st-rep-bd: #3D3935;
+      --st-done-dot: #5CB88A; --st-done-bg: #2B2926; --st-done-fg: #E6E1D9; --st-done-bd: #3D3935;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      transition: background-color 220ms ease, color 220ms ease;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .surface { background-color: var(--surface); border-color: var(--border); }
+    .surface-elevated { background-color: var(--surface-elevated); border-color: var(--border); }
+    .surface-muted { background-color: var(--surface-muted); }
+    .text-sec { color: var(--text-secondary); }
+    .text-mut { color: var(--text-muted); }
+    .bd { border-color: var(--border); }
+    .bd-sub { border-color: var(--border-subtle); }
+    .cta { background-color: var(--cta-bg); color: var(--cta-fg); }
+    .cta:hover { background-color: var(--cta-hover); }
+    .hover-muted:hover { background-color: var(--surface-muted); }
+
+    .spring-bar { transition: width 460ms var(--spring); }
+    .spring-btn { transition: transform 160ms var(--spring), background-color 140ms ease, border-color 140ms ease, opacity 140ms ease; }
+    .spring-btn:active { transform: scale(0.96); }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(6px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .animate-enter { animation: popIn 220ms var(--ease-out) both; }
+
+    /* Roulette track */
+    .roulette-mask {
+      mask-image: linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%);
+    }
+    .roulette-track {
+      will-change: transform;
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+
+  <!-- Sticky Topbar -->
+  <header class="sticky top-0 z-30 h-12 border-b bd backdrop-blur px-4 sm:px-6 flex items-center justify-between" style="background-color: color-mix(in srgb, var(--bg) 88%, transparent);">
+    <div class="flex items-center gap-2 text-sm min-w-0">
+      <span class="font-semibold tracking-tight">Сессия</span>
+      <span class="text-mut">/</span>
+      <button onclick="setView('exam')" class="hover:underline truncate font-medium">Матанализ</button>
+      <span id="crumbTail" class="hidden items-center gap-2 text-mut">
+        <span>/</span>
+        <span id="crumbLabel" class="mono text-xs" style="color: var(--text);"></span>
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- View Switcher for Demo -->
+      <div class="hidden sm:flex items-center p-0.5 rounded-lg border bd surface text-xs">
+        <button onclick="setView('exam')" id="nav-exam" class="px-2.5 py-1 rounded-md font-medium transition">Экзамен</button>
+        <button onclick="setView('ticket')" id="nav-ticket" class="px-2.5 py-1 rounded-md font-medium transition">Билет</button>
+        <button onclick="setView('roulette')" id="nav-roulette" class="px-2.5 py-1 rounded-md font-medium transition">Рулетка</button>
+      </div>
+
+      <!-- Theme Switcher -->
+      <button onclick="toggleTheme()" id="themeBtn" class="spring-btn inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border bd surface hover-muted text-xs font-medium" title="Переключить тему">
+        <i id="themeIcon" data-lucide="sun" class="w-3.5 h-3.5"></i>
+        <span id="themeLabel">Крем</span>
+      </button>
+
+      <button onclick="toggleShare(event)" class="spring-btn inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border bd surface hover-muted text-xs font-medium">
+        <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Поделиться</span>
+      </button>
+
+      <button class="spring-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-md cta text-xs font-medium">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>Экзамен</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Share Popover -->
+  <div id="sharePopover" class="hidden fixed top-14 right-4 sm:right-6 z-40 w-80 rounded-xl border bd surface shadow-xl p-4 animate-enter">
+    <div class="flex items-center justify-between mb-2">
+      <div class="text-sm font-semibold">Публичная ссылка</div>
+      <span class="text-[11px] mono px-1.5 py-0.5 rounded" style="background: var(--st-done-bg); color: var(--st-done-fg);">Live view-only</span>
+    </div>
+    <p class="text-xs text-sec mb-3">Одногруппники увидят актуальные билеты, шпаргалки и вопросы (без твоих статусов) и смогут скопировать себе.</p>
+    <div class="flex items-center gap-1.5">
+      <input readonly value="https://session.app/share/matan-k8x29p" class="flex-1 h-8 px-2.5 rounded-md border bd surface-elevated text-xs mono outline-none" />
+      <button onclick="copyShare()" id="copyShareBtn" class="spring-btn h-8 px-2.5 rounded-md cta text-xs font-medium">Копировать</button>
+    </div>
+  </div>
+
+  <!-- Mobile View Switcher -->
+  <div class="sm:hidden max-w-3xl mx-auto px-4 pt-4">
+    <div class="grid grid-cols-3 p-0.5 rounded-lg border bd surface text-xs">
+      <button onclick="setView('exam')" id="mnav-exam" class="py-1.5 rounded-md font-medium">Экзамен</button>
+      <button onclick="setView('ticket')" id="mnav-ticket" class="py-1.5 rounded-md font-medium">Билет</button>
+      <button onclick="setView('roulette')" id="mnav-roulette" class="py-1.5 rounded-md font-medium">Рулетка</button>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-10">
+    <div id="app"></div>
+
+    <!-- Palette Inspector -->
+    <section class="pt-6 border-t bd">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-mut">Токены активной темы</h2>
+          <p class="text-xs text-sec mt-0.5">Нажми кнопку темы в правом верхнем углу, чтобы сравнить Warm Cream и Fish Charcoal.</p>
+        </div>
+        <span id="paletteBadge" class="mono text-xs px-2 py-0.5 rounded-md border bd surface">Fish Charcoal</span>
+      </div>
+      <div id="swatches" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+    </section>
+  </main>
+
+  <script>
+    const STATUS = {
+      not_started: { label: 'Не начат', dot: 'var(--st-not-dot)', bg: 'var(--st-not-bg)', fg: 'var(--st-not-fg)', bd: 'var(--st-not-bd)' },
+      in_progress: { label: 'В работе', dot: 'var(--st-prog-dot)', bg: 'var(--st-prog-bg)', fg: 'var(--st-prog-fg)', bd: 'var(--st-prog-bd)' },
+      repeat:      { label: 'Повторить', dot: 'var(--st-rep-dot)', bg: 'var(--st-rep-bg)', fg: 'var(--st-rep-fg)', bd: 'var(--st-rep-bd)' },
+      done:        { label: 'Готов', dot: 'var(--st-done-dot)', bg: 'var(--st-done-bg)', fg: 'var(--st-done-fg)', bd: 'var(--st-done-bd)' },
+    };
+
+    const tickets = [
+      { id: 1, title: 'Предел функции по Коши и по Гейне. Эквивалентность определений', status: 'done',
+        notes: '### План ответа\n1. Определение по Коши (ε-δ язык).\n2. Определение по Гейне (через последовательности).\n3. Доказательство (Коши ⇒ Гейне) напрямую; (Гейне ⇒ Коши) от противного с выбором x_n в δ = 1/n.',
+        qa: [
+          { q: 'Зачем нужна аксиома выбора в доказательстве Гейне ⇒ Коши?', a: 'Для построения последовательности x_n из δ_n = 1/n, на которой нарушается ε-неравенство.', open: false },
+          { q: 'Что будет, если точка a не является предельной для области определения?', a: 'Предел в такой точке классически не определяется (условие 0 < |x - a| < δ пусто).', open: false }
+        ]
+      },
+      { id: 2, title: 'Теорема Больцано — Вейерштрасса о сходящейся подпоследовательности', status: 'done', notes: 'Метод деления отрезка пополам (принцип вложенных отрезков Кантора).', qa: [] },
+      { id: 3, title: 'Критерий Коши сходимости числовой последовательности', status: 'in_progress',
+        notes: 'Последовательность сходится ⇔ она фундаментальна.\n- Необходимость: через неравенство треугольника.\n- Достаточность: фундаментальная ⇒ ограниченная ⇒ по Больцано-Вейерштрассу есть сходящаяся подпоследовательность ⇒ вся последовательность сходится к тому же пределу.',
+        qa: [
+          { q: 'Работает ли критерий Коши в множестве рациональных чисел Q?', a: 'Нет, Q не полно (например, приближения √2 фундаментальны, но не сходятся в Q).', open: false }
+        ]
+      },
+      { id: 4, title: 'Формула Тейлора с остаточным членом в форме Пеано и Лагранжа', status: 'repeat',
+        notes: '### Ключевое отличие\n- **Пеано:** o((x - x₀)^n) — локальная оценка при x → x₀ (для пределов).\n- **Лагранж:** f^(n+1)(ξ) / (n+1)! · (x - x₀)^(n+1) — глобальная оценка погрешности на отрезке.',
+        qa: [
+          { q: 'Когда лучше использовать форму Лагранжа вместо Пеано?', a: 'Когда нужно оценить конкретную численную погрешность приближения на отрезке.', open: false }
+        ]
+      },
+      { id: 5, title: 'Теоремы Ролля, Лагранжа и Коши о среднем значении', status: 'done', notes: 'Лагранж сводится к Роллю вычитанием линейной функции (хорды).', qa: [] },
+      { id: 6, title: 'Правило Лопиталя для раскрытия неопределённостей 0/0 и ∞/∞', status: 'not_started', notes: '', qa: [] },
+      { id: 7, title: 'Несобственные интегралы I и II рода. Признаки сравнения и Дирихле — Абеля', status: 'repeat', notes: 'Признак Дирихле: первообразная f ограничена, g монотонно стремится к 0.', qa: [] },
+      { id: 8, title: 'Равномерная сходимость функциональных рядов. Признак Вейерштрасса', status: 'not_started', notes: '', qa: [] },
+    ];
+
+    let currentView = 'exam';
+    let selectedTicketId = 4;
+    let streak = 2;
+    let rouletteSpinning = false;
+    let landedTicket = tickets[3];
+    let peeked = false;
+    let timerSec = 0;
+    let timerInterval = null;
+
+    function badgeHtml(status, clickableId) {
+      const s = STATUS[status];
+      return `<button ${clickableId ? `onclick="cycleStatus(event, ${clickableId})"` : ''} class="spring-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border" style="background:${s.bg}; color:${s.fg}; border-color:${s.bd};">
+        <span class="w-1.5 h-1.5 rounded-full" style="background:${s.dot};"></span>
+        <span>${s.label}</span>
+      </button>`;
+    }
+
+    function cycleStatus(e, id) {
+      e.stopPropagation();
+      const order = ['not_started', 'in_progress', 'repeat', 'done'];
+      const t = tickets.find(x => x.id === id);
+      t.status = order[(order.indexOf(t.status) + 1) % order.length];
+      render();
+    }
+
+    function setTicketStatus(id, status) {
+      const t = tickets.find(x => x.id === id);
+      t.status = status;
+      render();
+    }
+
+    function setView(v, ticketId) {
+      currentView = v;
+      if (ticketId) selectedTicketId = ticketId;
+      render();
+    }
+
+    function renderExam() {
+      const doneCount = tickets.filter(t => t.status === 'done').length;
+      const pct = Math.round((doneCount / tickets.length) * 100);
+      const remaining = tickets.length - doneCount;
+      const daysLeft = 4;
+      const pace = Math.ceil(remaining / daysLeft);
+
+      return `
+        <div class="animate-enter space-y-6">
+          <!-- Title & Actions -->
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <h1 class="text-3xl font-bold tracking-tight">Матанализ</h1>
+              <p class="text-sm text-sec mt-1">Семестр 2 · Основной поток · Нажми на бейдж статуса, чтобы переключить, или на строку — чтобы открыть билет.</p>
+            </div>
+            <button onclick="setView('roulette')" class="spring-btn inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-lg cta text-xs font-medium shrink-0">
+              <i data-lucide="dices" class="w-4 h-4"></i>
+              <span>Рулетка билетов</span>
+            </button>
+          </div>
+
+          <!-- Notion Properties Card -->
+          <div class="rounded-xl border bd surface p-4 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-6">
+                <span class="text-mut w-24">Дата сдачи</span>
+                <div class="flex items-center gap-2">
+                  <span class="mono font-medium">2026-12-12</span>
+                  <span class="mono px-2 py-0.5 rounded-md border" style="background:var(--st-rep-bg); color:var(--st-rep-fg); border-color:var(--st-rep-bd);">Осталось ${daysLeft} дн.</span>
+                </div>
+              </div>
+              <span class="mono px-2 py-0.5 rounded-md surface-muted text-sec">Темп: ~${pace} бил./день</span>
+            </div>
+            <div class="flex items-center gap-6">
+              <span class="text-mut w-24 shrink-0">Готовность</span>
+              <div class="flex-1 flex items-center gap-3">
+                <div class="flex-1 h-2 rounded-full overflow-hidden surface-muted">
+                  <div class="spring-bar h-full rounded-full" style="width:${pct}%; background: var(--st-done-dot);"></div>
+                </div>
+                <span class="mono font-medium">${pct}% <span class="text-mut">(${doneCount}/${tickets.length})</span></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ticket List -->
+          <div class="rounded-xl border bd surface overflow-hidden divide-y bd-sub">
+            ${tickets.map(t => `
+              <div onclick="setView('ticket', ${t.id})" class="flex items-center justify-between gap-3 px-4 py-3 hover-muted cursor-pointer transition">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="mono text-xs text-mut w-6 shrink-0">#${String(t.id).padStart(2, '0')}</span>
+                  <span class="text-sm truncate ${t.status === 'done' ? 'line-through text-mut' : ''}">${t.title}</span>
+                  ${t.notes ? `<i data-lucide="file-text" class="w-3.5 h-3.5 text-mut shrink-0" title="Есть шпаргалка"></i>` : ''}
+                </div>
+                <div class="shrink-0">${badgeHtml(t.status, t.id)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTicket() {
+      const t = tickets.find(x => x.id === selectedTicketId) || tickets[0];
+      return `
+        <div class="animate-enter space-y-6">
+          <div class="flex items-center justify-between text-xs">
+            <button onclick="setView('exam')" class="inline-flex items-center gap-1.5 text-sec hover:underline">
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Назад к списку
+            </button>
+            <span class="mono text-mut">Билет #${String(t.id).padStart(2, '0')} из ${tickets.length}</span>
+          </div>
+
+          <div class="space-y-4">
+            <h1 class="text-2xl font-bold tracking-tight leading-snug">${t.title}</h1>
+            <div class="flex flex-wrap gap-2">
+              ${Object.entries(STATUS).map(([key, s], idx) => {
+                const active = t.status === key;
+                return `<button onclick="setTicketStatus(${t.id}, '${key}')" class="spring-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border" style="background:${active ? s.bg : 'var(--surface)'}; color:${active ? s.fg : 'var(--text-secondary)'}; border-color:${active ? s.bd : 'var(--border)'};">
+                  <span class="mono text-[10px] opacity-60">${idx + 1}</span>
+                  <span class="w-1.5 h-1.5 rounded-full" style="background:${s.dot};"></span>
+                  <span>${s.label}</span>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Notes + AI -->
+          <div class="rounded-xl border bd surface p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 text-sm font-semibold">
+                <i data-lucide="book-open" class="w-4 h-4 text-mut"></i>
+                <span>Шпаргалка / план ответа</span>
+              </div>
+              <button onclick="fakeAiNotes(${t.id})" class="spring-btn inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border bd surface-elevated hover-muted text-xs font-medium">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5" style="color:var(--st-rep-dot);"></i>
+                <span>Сгенерировать AI</span>
+              </button>
+            </div>
+            <div class="text-sm text-sec whitespace-pre-line leading-relaxed rounded-lg p-3.5 border bd-sub" style="background: var(--bg);">
+              ${t.notes || '<span class="text-mut italic">Пока пусто. Напиши конспект вручную или нажми «Сгенерировать AI».</span>'}
+            </div>
+          </div>
+
+          <!-- Self-Check Toggles -->
+          <div class="rounded-xl border bd surface p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 text-sm font-semibold">
+                <i data-lucide="help-circle" class="w-4 h-4 text-mut"></i>
+                <span>Самопроверка</span>
+              </div>
+              <button onclick="fakeAiQa(${t.id})" class="spring-btn inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border bd surface-elevated hover-muted text-xs font-medium">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5" style="color:var(--st-rep-dot);"></i>
+                <span>AI-вопросы</span>
+              </button>
+            </div>
+            <div class="space-y-2">
+              ${t.qa.length ? t.qa.map((item, i) => `
+                <div class="rounded-lg border bd-sub overflow-hidden" style="background: var(--bg);">
+                  <button onclick="toggleQa(${t.id}, ${i})" class="w-full flex items-center justify-between px-3.5 py-2.5 text-left text-sm font-medium hover-muted transition">
+                    <span>${item.q}</span>
+                    <i data-lucide="${item.open ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-mut shrink-0"></i>
+                  </button>
+                  ${item.open ? `<div class="px-3.5 pb-3 text-xs text-sec border-t bd-sub pt-2.5">${item.a}</div>` : ''}
+                </div>
+              `).join('') : '<div class="text-xs text-mut italic">Вопросов пока нет — добавь вручную или сгенерируй через AI.</div>'}
+            </div>
+          </div>
+
+          <!-- Flow CTA -->
+          <div class="flex justify-end">
+            <button onclick="markDoneAndNext(${t.id})" class="spring-btn inline-flex items-center gap-2 h-10 px-4 rounded-lg cta text-sm font-medium">
+              <span>Отметить «Готов» и далее</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRoulette() {
+      const doneCount = tickets.filter(t => t.status === 'done').length;
+      const passChance = Math.round((doneCount / tickets.length) * 100);
+      const mm = String(Math.floor(timerSec / 60)).padStart(2, '0');
+      const ss = String(timerSec % 60).padStart(2, '0');
+
+      // Build strip items for visual roulette
+      const strip = [];
+      for (let i = 0; i < 24; i++) {
+        strip.push(tickets[i % tickets.length]);
+      }
+
+      return `
+        <div class="animate-enter space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2">
+                <i data-lucide="dices" class="w-6 h-6"></i>
+                <span>Рулетка билетов</span>
+              </h1>
+              <p class="text-xs text-sec mt-1">Тяни случайный билет, засекай время и проверяй, сдашь ли экзамен сегодня.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="mono px-2.5 py-1 rounded-full border" style="background:var(--st-rep-bg); color:var(--st-rep-fg); border-color:var(--st-rep-bd);">
+                Шанс сдать: ${passChance}%
+              </span>
+              <span class="mono inline-flex items-center gap-1 px-2.5 py-1 rounded-full border bd surface">
+                <i data-lucide="flame" class="w-3.5 h-3.5" style="color:var(--st-rep-dot);"></i>
+                Серия: ${streak}
+              </span>
+            </div>
+          </div>
+
+          <!-- Roulette Drum -->
+          <div class="rounded-2xl border bd surface p-5 space-y-4">
+            <div class="relative overflow-hidden rounded-xl border bd-sub py-4 roulette-mask" style="background: var(--bg);">
+              <!-- Center indicator -->
+              <div class="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-0.5 z-10" style="background: var(--st-rep-dot);"></div>
+              <div id="rouletteTrack" class="roulette-track flex gap-3 px-4" style="transform: translateX(-180px);">
+                ${strip.map((t, idx) => {
+                  const s = STATUS[t.status];
+                  return `<div class="w-44 shrink-0 rounded-xl border bd surface p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="mono text-xs font-semibold">#${String(t.id).padStart(2, '0')}</span>
+                      <span class="w-2 h-2 rounded-full" style="background:${s.dot};"></span>
+                    </div>
+                    <div class="text-xs text-sec line-clamp-2 leading-snug">${t.title}</div>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-1.5 text-xs">
+                <span class="px-2.5 py-1 rounded-md surface-muted font-medium">Все билеты</span>
+                <span class="px-2.5 py-1 rounded-md text-mut">1 билет</span>
+              </div>
+              <button onclick="spinRoulette()" ${rouletteSpinning ? 'disabled' : ''} class="spring-btn inline-flex items-center gap-2 h-9 px-4 rounded-lg cta text-xs font-semibold disabled:opacity-60">
+                <i data-lucide="rotate-cw" class="w-3.5 h-3.5 ${rouletteSpinning ? 'animate-spin' : ''}"></i>
+                <span>${rouletteSpinning ? 'Крутим...' : 'Крутить барабан'}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Landed Ticket Card -->
+          <div class="rounded-xl border bd surface p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="mono text-xs px-2 py-0.5 rounded surface-muted font-semibold">Выпал #${String(landedTicket.id).padStart(2, '0')}</span>
+                ${badgeHtml(landedTicket.status)}
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="mono text-sm font-medium">${mm}:${ss}</span>
+                <button onclick="toggleTimer()" class="spring-btn h-7 px-2.5 rounded-md border bd surface-elevated hover-muted text-xs">${timerInterval ? 'Пауза' : 'Таймер'}</button>
+              </div>
+            </div>
+
+            <div class="text-base font-semibold leading-snug">${landedTicket.title}</div>
+
+            <div>
+              <button onclick="peeked = !peeked; render();" class="text-xs text-sec underline underline-offset-4 hover:opacity-80">
+                ${peeked ? 'Скрыть шпаргалку' : 'Подсмотреть шпаргалку'}
+              </button>
+              ${peeked ? `<div class="mt-2.5 text-xs text-sec whitespace-pre-line rounded-lg p-3 border bd-sub" style="background:var(--bg);">${landedTicket.notes || 'Шпаргалка пока не заполнена.'}</div>` : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t bd-sub">
+              <button onclick="gradeRoulette('repeat')" class="spring-btn h-8 px-3 rounded-lg border text-xs font-medium" style="background:var(--st-rep-bg); color:var(--st-rep-fg); border-color:var(--st-rep-bd);">На повторение (сброс серии)</button>
+              <button onclick="gradeRoulette('done')" class="spring-btn h-8 px-3 rounded-lg border text-xs font-medium" style="background:var(--st-done-bg); color:var(--st-done-fg); border-color:var(--st-done-bd);">Ответил — Готов (+1 серия)</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function spinRoulette() {
+      if (rouletteSpinning) return;
+      rouletteSpinning = true;
+      peeked = false;
+      const track = document.getElementById('rouletteTrack');
+      const targetIdx = 12 + Math.floor(Math.random() * 8);
+      const chosen = tickets[targetIdx % tickets.length];
+      if (track) {
+        track.style.transition = 'none';
+        track.style.transform = 'translateX(0px)';
+        requestAnimationFrame(() => {
+          track.style.transition = 'transform 1600ms cubic-bezier(0.12, 0.85, 0.18, 1)';
+          const cardWidth = 188;
+          const offset = targetIdx * cardWidth - 260;
+          track.style.transform = `translateX(-${offset}px)`;
+        });
+      }
+      setTimeout(() => {
+        rouletteSpinning = false;
+        landedTicket = chosen;
+        render();
+      }, 1680);
+    }
+
+    function gradeRoulette(status) {
+      landedTicket.status = status;
+      streak = status === 'done' ? streak + 1 : 0;
+      render();
+    }
+
+    function toggleTimer() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      else { timerInterval = setInterval(() => { timerSec++; render(); }, 1000); }
+      render();
+    }
+
+    function toggleQa(tid, idx) {
+      const t = tickets.find(x => x.id === tid);
+      t.qa[idx].open = !t.qa[idx].open;
+      render();
+    }
+
+    function fakeAiNotes(tid) {
+      const t = tickets.find(x => x.id === tid);
+      t.notes = '### AI-шпаргалка (DeepSeek Flash)\n1. **Формулировка:** чётко записать условия теоремы и область применимости.\n2. **Ключевая идея доказательства:** сведение к базовой лемме / оценка остатка.\n3. **Типичный вопрос преподавателя:** контрпример при нарушении одного из условий.';
+      render();
+    }
+
+    function fakeAiQa(tid) {
+      const t = tickets.find(x => x.id === tid);
+      t.qa.push({ q: 'Какое условие теоремы нельзя ослабить без потери утверждения?', a: 'Непрерывность на замкнутом отрезке [a, b] — на интервале (a, b) утверждение ломается.', open: true });
+      render();
+    }
+
+    function markDoneAndNext(tid) {
+      const idx = tickets.findIndex(x => x.id === tid);
+      tickets[idx].status = 'done';
+      selectedTicketId = tickets[(idx + 1) % tickets.length].id;
+      render();
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      render();
+    }
+
+    function toggleShare(e) {
+      e.stopPropagation();
+      document.getElementById('sharePopover').classList.toggle('hidden');
+    }
+
+    function copyShare() {
+      const btn = document.getElementById('copyShareBtn');
+      btn.textContent = 'Готово!';
+      setTimeout(() => btn.textContent = 'Копировать', 1400);
+    }
+
+    document.addEventListener('click', (e) => {
+      const pop = document.getElementById('sharePopover');
+      if (!pop.classList.contains('hidden') && !pop.contains(e.target)) pop.classList.add('hidden');
+    });
+
+    function renderSwatches() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const items = isDark ? [
+        ['--bg', '#1D1D1C', 'Фон'],
+        ['--surface', '#262422', 'Карточка'],
+        ['--surface-muted', '#2F2D2A', 'Плашка'],
+        ['--border', '#3A3733', 'Граница'],
+        ['--cta-bg', '#F5F2EC', 'CTA'],
+      ] : [
+        ['--bg', '#F4F0E8', 'Фон (Крем)'],
+        ['--surface', '#FBF9F5', 'Карточка'],
+        ['--surface-muted', '#EAE4D9', 'Плашка'],
+        ['--border', '#DDD6C8', 'Граница'],
+        ['--cta-bg', '#1C1917', 'CTA'],
+      ];
+      document.getElementById('paletteBadge').textContent = isDark ? 'Fish Charcoal (Dark)' : 'Warm Cream (Light)';
+      document.getElementById('swatches').innerHTML = items.map(([token, hex, label]) => `
+        <div class="rounded-lg border bd surface p-2 flex items-center gap-2.5">
+          <span class="w-7 h-7 rounded-md border bd shrink-0" style="background:${hex};"></span>
+          <div class="min-w-0">
+            <div class="text-[11px] font-medium truncate">${label}</div>
+            <div class="mono text-[10px] text-mut">${hex}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function render() {
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('themeLabel').textContent = isDark ? 'Крем' : 'Тёмная';
+      document.getElementById('themeIcon').setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+
+      ['exam', 'ticket', 'roulette'].forEach(v => {
+        const el = document.getElementById('nav-' + v);
+        const mel = document.getElementById('mnav-' + v);
+        [el, mel].forEach(b => {
+          if (!b) return;
+          b.style.background = currentView === v ? 'var(--surface-muted)' : 'transparent';
+          b.style.color = currentView === v ? 'var(--text)' : 'var(--text-secondary)';
+        });
+      });
+
+      const tail = document.getElementById('crumbTail');
+      if (currentView === 'exam') {
+        tail.classList.add('hidden');
+        tail.classList.remove('flex');
+      } else {
+        tail.classList.remove('hidden');
+        tail.classList.add('flex');
+        document.getElementById('crumbLabel').textContent = currentView === 'ticket' ? `#${String(selectedTicketId).padStart(2, '0')}` : 'Рулетка';
+      }
+
+      const app = document.getElementById('app');
+      if (currentView === 'exam') app.innerHTML = renderExam();
+      else if (currentView === 'ticket') app.innerHTML = renderTicket();
+      else app.innerHTML = renderRoulette();
+
+      renderSwatches();
+      lucide.createIcons();
+    }
+
+    render();
+  </script>
+</body>
+</html>
