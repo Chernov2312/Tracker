@@ -48,9 +48,25 @@ docker compose -f docker-compose.deploy.yml -f docker-compose.deploy.https.yml u
 docker compose -f docker-compose.deploy.yml -f docker-compose.deploy.https.yml exec nginx-https nginx -s reload
 ```
 
+## CI и выкладка
+
+GitHub Actions запускает проверки при push в `main` и ветки `hack_tm3-*` и при pull request в `main`. Workflow `ci.yml` вызывает `ci_typescript.yml` для проверки типов и сборки и `ci_linter_test.yml` для линтинга и тестов. При push в `main` оба прогона должны пройти, чтобы запустился `cd_deploy.yml`.
+
+В GitHub Environment `production.env` настройте следующие значения.
+
+| Имя | Значение |
+| --- | --- |
+| `ENV_SECRET` | Секрет с полным текстом файла `production.env`, включая `TRACKER_TLS_CERT_DIR`. |
+| `HOST`, `HOST_USERNAME` | SSH-хост и пользователь. Можно задать переменными окружения или секретами. |
+| `SSH_PRIVATE_KEY` | Секрет с приватным ключом для входа на сервер. Его публичная часть должна быть разрешена для `HOST_USERNAME` в `authorized_keys`. |
+
+`SSH_PUBLIC_KEY` в GitHub Deploy keys даёт серверу доступ к репозиторию. Соответствующий приватный ключ должен быть настроен для `github.com` у пользователя `HOST_USERNAME` на сервере.
+
+На Linux-сервере нужны Git, Docker Compose v2 с BuildKit, `curl` и доступ SSH-пользователя к Docker. Сервер получает `main` с GitHub в `~/Tracker` и выкладывает проверенный SHA в Compose-проект `tracker-deploy`. После проверки `/api/health` настройки сохраняются в `~/Tracker/.env` с правами `0600`.
+
 ## Локальная разработка
 
-Потребуются Node.js 22.12 или новее, npm, PostgreSQL и ключи JWT в корневом `.env`. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL`.
+Потребуются Node.js ветки 22 начиная с 22.13 или Node.js 24 и новее, npm, PostgreSQL и ключи JWT в корневом `.env`. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL`.
 
 ```sh
 npm ci
@@ -69,6 +85,7 @@ npm run db:generate -w @tracker/api
 Проверки из корня:
 
 ```sh
+npm run lint
 npm run typecheck
 npm run build
 npm test

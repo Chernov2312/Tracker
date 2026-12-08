@@ -10,6 +10,7 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+production.env
 
 # Local SQLite DB
 *.sqlite

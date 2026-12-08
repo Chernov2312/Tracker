@@ -3,6 +3,7 @@
 .codex
 .aws
 .env*
+production.env
 **/node_modules
 **/dist
 **/coverage
