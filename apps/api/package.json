@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/index.ts",
+    "dev": "node --env-file-if-exists=../../.env --watch --import tsx src/index.ts --development",
     "start": "node --env-file-if-exists=../../.env dist/index.js",
     "build": "tsc",
     "typecheck": "tsc --noEmit",

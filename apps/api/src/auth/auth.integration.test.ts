@@ -1,16 +1,20 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import {
-  AppendTicketsResponseSchema, AuthErrorSchema, CreateExamResponseSchema, ExamDetailsResponseSchema, ListExamsResponseSchema,
+  AiStatusResponseSchema, AiTicketResponseSchema, AppendTicketsResponseSchema, AuthErrorSchema,
+  CreateExamResponseSchema, ExamDetailsResponseSchema, ListExamsResponseSchema,
   LoginResponseSchema, MeResponseSchema,
   RefreshResponseSchema, RegisterResponseSchema, TicketDetailsSchema, UpdateExamResponseSchema,
   UpdateTicketResponseSchema, UpdateTicketStatusResponseSchema,
 } from '@tracker/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createPostgresAiStore } from '../ai/postgresStore.js';
+import { createAiConfig, type AiConfig } from '../ai/provider.js';
+import { createAiService } from '../ai/service.js';
 import { createApp } from '../app.js';
 import { createDb, migrateDb } from '../db/index.js';
-import { exams, refreshSessions, tickets, users } from '../db/schema.js';
+import { aiUsage, exams, refreshSessions, tickets, users } from '../db/schema.js';
 import { createPostgresTrackerStore } from '../tracker/postgresStore.js';
 import * as passwords from './password.js';
 import { createPostgresResourceOwners } from './postgresOwnership.js';
@@ -25,6 +29,7 @@ describe('auth with PostgreSQL', () => {
   let container: StartedPostgreSqlContainer | undefined;
   let db: ReturnType<typeof createDb>;
   let app: ReturnType<typeof createApp>;
+  let appWithAi: (config: AiConfig) => ReturnType<typeof createApp>;
 
   beforeAll(async () => {
     if (testDatabaseUrl) {
@@ -35,11 +40,12 @@ describe('auth with PostgreSQL', () => {
     }
     await migrateDb(db);
     const tokens = createTokenService(randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url'));
-    app = createApp(
-      createAuthService(createPostgresAuthStore(db), tokens, passwords),
-      createPostgresResourceOwners(db),
-      createPostgresTrackerStore(db),
-    );
+    const auth = createAuthService(createPostgresAuthStore(db), tokens, passwords);
+    const owners = createPostgresResourceOwners(db);
+    const tracker = createPostgresTrackerStore(db);
+    const aiStore = createPostgresAiStore(db);
+    appWithAi = (config) => createApp(auth, owners, tracker, createAiService(aiStore, config));
+    app = appWithAi(createAiConfig({ AI_PROVIDER: 'mock', AI_DAILY_LIMIT_PER_USER: '3' }));
   }, 180_000);
 
   afterAll(async () => {
@@ -271,6 +277,8 @@ describe('auth with PostgreSQL', () => {
       { method: 'GET', resource: 'tickets', id: ticket!.id, body: undefined },
       { method: 'PATCH', resource: 'tickets', id: ticket!.id, body: JSON.stringify({ status: 'done' }) },
       { method: 'DELETE', resource: 'tickets', id: ticket!.id, body: undefined },
+      { method: 'POST', resource: 'tickets', id: ticket!.id, tail: '/ai/notes', body: undefined },
+      { method: 'POST', resource: 'tickets', id: ticket!.id, tail: '/ai/questions', body: undefined },
     ];
 
     expect((await app.request('/api/exams')).status).toBe(401);
@@ -460,5 +468,117 @@ describe('auth with PostgreSQL', () => {
     expect(remaining.status).toBe(200);
     expect(ExamDetailsResponseSchema.parse(await remaining.json()).tickets)
       .toEqual([expect.objectContaining({ title: 'Ticket to keep' })]);
+  });
+
+  async function createAiTicket() {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const [exam] = await db.insert(exams).values({
+      userId: owner.user.id, title: 'Calculus', examDate: '2027-01-15',
+    }).returning();
+    const item = { id: randomUUID(), question: 'Existing question', answer: 'Existing answer' };
+    const [ticket] = await db.insert(tickets).values({
+      examId: exam!.id, title: 'Integrals', orderIndex: 1, notes: 'Original notes', selfCheckItems: [item],
+    }).returning();
+    return { owner, ticket: ticket!, item };
+  }
+
+  it('generates, replaces and appends content in mock mode with a shared daily budget', async () => {
+    const { owner, ticket, item } = await createAiTicket();
+    const notesPath = `/tickets/${ticket.id}/ai/notes`;
+    const status = () => trackerRequest('GET', '/ai/status', owner.accessToken);
+    const request = (path: string, body?: unknown) => trackerRequest('POST', path, owner.accessToken, body);
+    expect((await app.request('/api/ai/status')).status).toBe(401);
+    expect(AiStatusResponseSchema.parse(await (await status()).json()))
+      .toEqual({ provider: 'mock', enabled: true, dailyLimit: 3, remainingToday: 3 });
+    expect((await request(notesPath, { mode: 'merge' })).status).toBe(400);
+
+    const replaced = await request(notesPath);
+    expect(replaced.status).toBe(200);
+    const initial = AiTicketResponseSchema.parse(await replaced.json());
+    expect(initial.remainingToday).toBe(2);
+    expect(initial.ticket.notes).toContain('# Integrals');
+    expect(initial.ticket.notes).not.toContain('Original notes');
+
+    const appended = await request(notesPath, { mode: 'append' });
+    expect(appended.status).toBe(200);
+    const afterAppend = AiTicketResponseSchema.parse(await appended.json());
+    expect(afterAppend.remainingToday).toBe(1);
+    expect(afterAppend.ticket.notes).toBe(`${initial.ticket.notes}\n\n${initial.ticket.notes}`);
+
+    const questions = await request(`/tickets/${ticket.id}/ai/questions`);
+    expect(questions.status).toBe(200);
+    const afterQuestions = AiTicketResponseSchema.parse(await questions.json());
+    expect(afterQuestions.remainingToday).toBe(0);
+    expect(afterQuestions.ticket.selfCheckItems).toHaveLength(4);
+    expect(afterQuestions.ticket.selfCheckItems[0]).toEqual(item);
+    expect(new Set(afterQuestions.ticket.selfCheckItems.map(({ id }) => id)).size).toBe(4);
+    const limited = await request(notesPath);
+    expect(limited.status).toBe(429);
+    expect(await limited.json()).toEqual({ code: 'AI_RATE_LIMITED' });
+    expect(TicketDetailsSchema.parse(await (await trackerRequest('GET', `/tickets/${ticket.id}`, owner.accessToken)).json()))
+      .toEqual(afterQuestions.ticket);
+  });
+
+  it('returns disabled without a key and reports an upstream failure without changing the ticket', async () => {
+    const { owner, ticket } = await createAiTicket();
+    const headers = bearer(owner.accessToken);
+    const path = `/api/tickets/${ticket.id}/ai/notes`;
+    const disabled = appWithAi(createAiConfig({ AI_PROVIDER: 'openrouter' }));
+    expect(AiStatusResponseSchema.parse(await (await disabled.request('/api/ai/status', { headers })).json()))
+      .toEqual({ provider: 'openrouter', enabled: false, dailyLimit: 20, remainingToday: 20 });
+    const unavailable = await disabled.request(path, { method: 'POST', headers });
+    expect(unavailable.status).toBe(503);
+    expect(await unavailable.json()).toEqual({ code: 'AI_DISABLED' });
+
+    const mock = createAiConfig({ AI_PROVIDER: 'mock' });
+    const failing = appWithAi({
+      ...mock,
+      generator: { ...mock.generator!, async notes() { throw new Error('test upstream failure'); } },
+    });
+    const failure = await failing.request(path, { method: 'POST', headers });
+    expect(failure.status).toBe(502);
+    expect(await failure.json()).toEqual({ code: 'AI_UPSTREAM_ERROR' });
+    const [stored] = await db.select().from(tickets).where(eq(tickets.id, ticket.id));
+    expect(stored?.notes).toBe(ticket.notes);
+    const usage = await db.select().from(aiUsage).where(eq(aiUsage.userId, owner.user.id));
+    expect(usage).toHaveLength(1);
+  });
+
+  it('enforces quota across parallel requests and excludes other UTC days', async () => {
+    const { owner, ticket } = await createAiTicket();
+    const other = await createAiTicket();
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    await db.insert(aiUsage).values([
+      { userId: owner.user.id, kind: 'notes', createdAt: new Date(today.getTime() - 1) },
+      { userId: other.owner.user.id, kind: 'notes', createdAt: today },
+    ]);
+
+    const responses = await Promise.all(Array.from({ length: 5 }, () =>
+      trackerRequest('POST', `/tickets/${ticket.id}/ai/notes`, owner.accessToken, { mode: 'append' })));
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 200, 200, 429, 429]);
+    const [stored] = await db.select().from(tickets).where(eq(tickets.id, ticket.id));
+    expect(stored?.notes.match(/# Integrals/g)).toHaveLength(3);
+    const otherStatus = await trackerRequest('GET', '/ai/status', other.owner.accessToken);
+    expect(AiStatusResponseSchema.parse(await otherStatus.json()).remainingToday).toBe(2);
+  });
+
+  it('preserves the ticket limits when concurrent generations compete for the last question slots', async () => {
+    const { owner, ticket, item } = await createAiTicket();
+    const existing = Array.from({ length: 26 }, () => ({ ...item, id: randomUUID() }));
+    const fullNotes = 'x'.repeat(20_000);
+    await db.update(tickets).set({ selfCheckItems: existing, notes: fullNotes }).where(eq(tickets.id, ticket.id));
+
+    const tooManyNotes = await trackerRequest(
+      'POST', `/tickets/${ticket.id}/ai/notes`, owner.accessToken, { mode: 'append' },
+    );
+    expect(tooManyNotes.status).toBe(400);
+    const responses = await Promise.all(Array.from({ length: 2 }, () =>
+      trackerRequest('POST', `/tickets/${ticket.id}/ai/questions`, owner.accessToken)));
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 400]);
+    const [stored] = await db.select().from(tickets).where(eq(tickets.id, ticket.id));
+    expect(stored?.notes).toBe(fullNotes);
+    expect(stored?.selfCheckItems).toHaveLength(29);
+    expect(stored?.selfCheckItems.slice(0, 26)).toEqual(existing);
   });
 });

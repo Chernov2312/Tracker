@@ -34,7 +34,7 @@ const ticketSummaryColumns = {
   updatedAt: tickets.updatedAt,
 };
 
-function toTicketDto<T extends { updatedAt: Date }>({ updatedAt, ...ticket }: T) {
+export function toTicketDto<T extends { updatedAt: Date }>({ updatedAt, ...ticket }: T) {
   return { ...ticket, updatedAt: updatedAt.toISOString() };
 }
 

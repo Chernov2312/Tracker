@@ -103,9 +103,12 @@ export const SelfCheckItemSchema = z.object({
 });
 export type SelfCheckItem = z.infer<typeof SelfCheckItemSchema>;
 
+export const MAX_TICKET_NOTES_LENGTH = 20_000;
+export const MAX_SELF_CHECK_ITEMS = 30;
+
 const ticketContent = {
-  notes: postgresText.max(20_000),
-  selfCheckItems: z.array(SelfCheckItemSchema).max(30),
+  notes: postgresText.max(MAX_TICKET_NOTES_LENGTH),
+  selfCheckItems: z.array(SelfCheckItemSchema).max(MAX_SELF_CHECK_ITEMS),
 };
 
 export const TicketDetailsSchema = TicketDtoSchema.extend(ticketContent);

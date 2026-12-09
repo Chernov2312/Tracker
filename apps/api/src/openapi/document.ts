@@ -1,9 +1,10 @@
 import {
+  AiNotesRequestSchema, AiStatusResponseSchema, AiTicketResponseSchema,
   AppendTicketsResponseSchema, AppendTicketsSchema, AuthErrorSchema, CreateExamResponseSchema, CreateExamSchema, ExamDetailsResponseSchema,
   HealthResponseSchema, ListExamsResponseSchema, LoginSchema, MeResponseSchema,
   RefreshResponseSchema, RegisterResponseSchema, RegisterSchema, ResourceIdSchema, TicketDetailsSchema,
   UpdateExamResponseSchema, UpdateExamSchema, UpdateTicketResponseSchema, UpdateTicketSchema, UpdateTicketStatusResponseSchema,
-  type AuthError, type ResourceAccessError,
+  type AiError, type AuthError, type ResourceAccessError,
 } from '@tracker/shared';
 import { z } from 'zod';
 import { REFRESH_COOKIE } from '../auth/routes.js';
@@ -37,6 +38,9 @@ const schemas = {
     { $ref: '#/components/schemas/UpdatedTicketStatus' },
     { $ref: '#/components/schemas/UpdatedTicket' },
   ] },
+  AiStatus: z.toJSONSchema(AiStatusResponseSchema),
+  AiNotesRequest: z.toJSONSchema(AiNotesRequestSchema, { io: 'input' }),
+  AiTicket: z.toJSONSchema(AiTicketResponseSchema),
 };
 
 function jsonContent(schema: keyof typeof schemas, example?: Record<string, string>) {
@@ -47,7 +51,7 @@ function jsonResponse(description: string, schema: keyof typeof schemas) {
   return { description, content: jsonContent(schema) };
 }
 
-function errorResponse(code: AuthError['code'] | ResourceAccessError['code'], description: string) {
+function errorResponse(code: AiError['code'] | AuthError['code'] | ResourceAccessError['code'], description: string) {
   const schema = z.toJSONSchema(AuthErrorSchema.extend({ code: z.literal(code) }));
   return { description: `${code}. ${description}`, content: { 'application/json': { schema } } };
 }
@@ -88,6 +92,13 @@ const examIdParameter = { ...idParameter, description: 'UUID экзамена.' 
 const ticketIdParameter = { ...idParameter, description: 'UUID билета.' };
 const invalidExamId = errorResponse('INVALID_INPUT', 'Неверный UUID экзамена.');
 const invalidTicketId = errorResponse('INVALID_INPUT', 'Неверный UUID билета.');
+const aiGenerationResponses = {
+  200: { ...jsonResponse('Билет с сохранённым контентом и остаток дневного лимита.', 'AiTicket'), headers: noStore },
+  ...trackerAccessErrors,
+  429: errorResponse('AI_RATE_LIMITED', 'Исчерпан дневной лимит пользователя.'),
+  502: errorResponse('AI_UPSTREAM_ERROR', 'Провайдер не ответил вовремя или вернул ошибку либо неверный формат.'),
+  503: errorResponse('AI_DISABLED', 'Генерация отключена или отсутствует ключ OpenRouter.'),
+};
 
 export const openApiDocument = {
   openapi: '3.1.0',
@@ -110,6 +121,15 @@ export const openApiDocument = {
       get: {
         tags: ['Сервис'], summary: 'Проверить доступность API',
         responses: { 200: jsonResponse('Сервис отвечает.', 'HealthResponse') },
+      },
+    },
+    '/api/ai/status': {
+      get: {
+        tags: ['AI'], summary: 'Получить статус AI и дневной лимит', security: bearerAuth,
+        responses: {
+          200: { ...jsonResponse('Режим работы AI и остаток лимита за день по UTC.', 'AiStatus'), headers: noStore },
+          401: bearerError,
+        },
       },
     },
     '/api/auth/register': {
@@ -285,6 +305,32 @@ export const openApiDocument = {
           204: { description: 'Билет удалён, оставшиеся билеты перенумерованы.' },
           400: invalidTicketId,
           ...trackerAccessErrors,
+        },
+      },
+    },
+    '/api/tickets/{id}/ai/notes': {
+      post: {
+        tags: ['AI'], summary: 'Сгенерировать и сохранить шпаргалку', security: bearerAuth,
+        parameters: [ticketIdParameter],
+        requestBody: {
+          required: false,
+          description: 'По умолчанию replace. Режим append дописывает сгенерированный Markdown.',
+          content: jsonContent('AiNotesRequest', { mode: 'append' }),
+        },
+        responses: {
+          ...aiGenerationResponses,
+          400: errorResponse('INVALID_INPUT', 'Неверный UUID, Content-Type, JSON, режим или превышен лимит заметок.'),
+          413: bodyTooLarge,
+        },
+      },
+    },
+    '/api/tickets/{id}/ai/questions': {
+      post: {
+        tags: ['AI'], summary: 'Сгенерировать и добавить вопросы самопроверки', security: bearerAuth,
+        parameters: [ticketIdParameter],
+        responses: {
+          ...aiGenerationResponses,
+          400: errorResponse('INVALID_INPUT', 'Неверный UUID или недостаточно места для вопросов.'),
         },
       },
     },

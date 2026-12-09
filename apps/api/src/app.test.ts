@@ -1,5 +1,6 @@
 import { HealthResponseSchema, RegisterResponseSchema } from '@tracker/shared';
 import { describe, expect, it, vi } from 'vitest';
+import type { AiService } from './ai/service.js';
 import { createApp } from './app.js';
 import type { AuthService } from './auth/service.js';
 import type { TrackerStore } from './tracker/postgresStore.js';
@@ -21,10 +22,13 @@ const appendTickets = vi.fn<TrackerStore['appendTickets']>();
 const findTicket = vi.fn<TrackerStore['findTicket']>();
 const updateTicket = vi.fn<TrackerStore['updateTicket']>();
 const deleteTicket = vi.fn<TrackerStore['deleteTicket']>();
+const aiStatus = vi.fn<AiService['status']>();
+const aiGenerate = vi.fn<AiService['generate']>();
 const app = createApp(
   { register, refresh, login, logout, authenticate },
   { exam: examOwner, ticket: ticketOwner },
   { findExam, updateTicketStatus, listExams, createExam, deleteExam, updateExam, appendTickets, findTicket, updateTicket, deleteTicket },
+  { status: aiStatus, generate: aiGenerate },
 );
 
 describe('GET /api/health', () => {
@@ -44,8 +48,10 @@ describe('Swagger API', () => {
 
     expect(document.openapi).toBe('3.1.0');
     expect(Object.keys(document.paths).sort()).toEqual([
+      '/api/ai/status',
       '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/refresh', '/api/auth/register',
       '/api/exams', '/api/exams/{id}', '/api/exams/{id}/tickets', '/api/health', '/api/tickets/{id}',
+      '/api/tickets/{id}/ai/notes', '/api/tickets/{id}/ai/questions',
     ]);
     expect(document.paths['/api/auth/register'].post.responses['201'].headers).toHaveProperty('Set-Cookie');
     expect(document.paths['/api/auth/refresh'].post.security).toEqual([{ refreshCookie: [] }]);
@@ -78,6 +84,15 @@ describe('Swagger API', () => {
     expect(schemas.UpdateTicket.properties.selfCheckItems.maxItems).toBe(30);
     expect(schemas.UpdateExam.anyOf).toContainEqual({ required: ['title'] });
     expect(schemas.TicketUpdateResult.oneOf).toHaveLength(2);
+    expect(document.paths['/api/ai/status'].get.security).toEqual([{ bearerAuth: [] }]);
+    const generateNotes = document.paths['/api/tickets/{id}/ai/notes'].post;
+    const generateQuestions = document.paths['/api/tickets/{id}/ai/questions'].post;
+    expect(generateNotes.requestBody.required).toBe(false);
+    expect(schemas.AiNotesRequest.properties.mode.default).toBe('replace');
+    for (const operation of [generateNotes, generateQuestions]) {
+      expect(operation.security).toEqual([{ bearerAuth: [] }]);
+      expect(Object.keys(operation.responses)).toEqual(expect.arrayContaining(['200', '400', '401', '403', '404', '429', '502', '503']));
+    }
     expect(document.components.securitySchemes.refreshCookie).toMatchObject({
       type: 'apiKey', in: 'cookie', name: '__Host-tracker-refresh',
     });
