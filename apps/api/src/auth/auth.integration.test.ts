@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import {
-  AuthErrorSchema, CreateExamResponseSchema, ExamDetailsResponseSchema, ListExamsResponseSchema,
+  AppendTicketsResponseSchema, AuthErrorSchema, CreateExamResponseSchema, ExamDetailsResponseSchema, ListExamsResponseSchema,
   LoginResponseSchema, MeResponseSchema,
-  RefreshResponseSchema, RegisterResponseSchema, UpdateTicketStatusResponseSchema,
+  RefreshResponseSchema, RegisterResponseSchema, TicketDetailsSchema, UpdateExamResponseSchema,
+  UpdateTicketResponseSchema, UpdateTicketStatusResponseSchema,
 } from '@tracker/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -74,6 +75,11 @@ describe('auth with PostgreSQL', () => {
 
   const cookieFrom = (response: Response) => response.headers.get('Set-Cookie')!.split(';')[0]!;
   const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const trackerRequest = (method: string, path: string, token: string, body?: unknown) => app.request(`/api${path}`, {
+    method,
+    headers: { ...bearer(token), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   const login = (email: string, password = 'test password') => app.request('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -260,13 +266,17 @@ describe('auth with PostgreSQL', () => {
     const requests = [
       { method: 'GET', resource: 'exams', id: exam!.id, body: undefined },
       { method: 'DELETE', resource: 'exams', id: exam!.id, body: undefined },
+      { method: 'PATCH', resource: 'exams', id: exam!.id, body: JSON.stringify({ title: 'Updated exam' }) },
+      { method: 'POST', resource: 'exams', id: exam!.id, tail: '/tickets', body: JSON.stringify({ rawTicketsText: 'New' }) },
+      { method: 'GET', resource: 'tickets', id: ticket!.id, body: undefined },
       { method: 'PATCH', resource: 'tickets', id: ticket!.id, body: JSON.stringify({ status: 'done' }) },
+      { method: 'DELETE', resource: 'tickets', id: ticket!.id, body: undefined },
     ];
 
     expect((await app.request('/api/exams')).status).toBe(401);
     expect((await app.request('/api/exams', { headers: bearer(owner.accessToken) })).status).toBe(200);
-    for (const { method, resource, id, body } of requests) {
-      const request = (key: string, token?: string) => app.request(`/api/${resource}/${key}`, {
+    for (const { method, resource, id, body, tail = '' } of requests) {
+      const request = (key: string, token?: string) => app.request(`/api/${resource}/${key}${tail}`, {
         method,
         body,
         headers: { ...(token ? bearer(token) : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -308,6 +318,121 @@ describe('auth with PostgreSQL', () => {
     expect(ExamDetailsResponseSchema.parse(await reloaded.json())).toMatchObject({
       tickets: [before.tickets[0], saved], progressPercent: 50, daysLeft: 0,
     });
+  });
+
+  it('updates individual exam fields and returns the persisted sharing state', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const [exam] = await db.insert(exams).values({
+      userId: owner.user.id, title: 'Calculus', examDate: '2027-01-15',
+    }).returning();
+    const path = `/exams/${exam!.id}`;
+    const patch = (body: unknown) => trackerRequest('PATCH', path, owner.accessToken, body);
+
+    for (const invalid of [{}, { title: ' ' }, { examDate: '2027-02-29' }]) {
+      const response = await patch(invalid);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ code: 'INVALID_INPUT' });
+    }
+
+    const renamed = await patch({ title: '  Linear Algebra  ' });
+    expect(renamed.status).toBe(200);
+    expect(UpdateExamResponseSchema.parse(await renamed.json())).toEqual({
+      ...exam, title: 'Linear Algebra', createdAt: exam!.createdAt.toISOString(), shareToken: null, isShared: false,
+    });
+
+    const shareToken = randomBytes(24).toString('base64url');
+    await db.update(exams).set({ shareToken }).where(eq(exams.id, exam!.id));
+    const moved = await patch({ examDate: '2027-02-12' });
+    expect(moved.status).toBe(200);
+    expect(UpdateExamResponseSchema.parse(await moved.json())).toMatchObject({
+      title: 'Linear Algebra', examDate: '2027-02-12', shareToken, isShared: true,
+    });
+    const details = await trackerRequest('GET', path, owner.accessToken);
+    expect((await details.json()).exam).not.toHaveProperty('shareToken');
+  });
+
+  it('persists full ticket content, supports clearing it, and preserves the status-only response', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const [exam] = await db.insert(exams).values({
+      userId: owner.user.id, title: 'Calculus', examDate: '2027-01-15',
+    }).returning({ id: exams.id });
+    const [ticket] = await db.insert(tickets).values({
+      examId: exam!.id, title: 'Integrals', orderIndex: 1, updatedAt: new Date('2000-01-01T00:00:00Z'),
+    }).returning();
+    const path = `/tickets/${ticket!.id}`;
+    const request = (method: string, body?: unknown) => trackerRequest(method, path, owner.accessToken, body);
+    const notes = 'я'.repeat(20_000);
+    const selfCheckItems = Array.from({ length: 30 }, () => ({
+      id: randomUUID(), question: 'д'.repeat(500), answer: 'а'.repeat(2000),
+    }));
+
+    for (const invalid of [{}, { notes: notes + 'я' }, { selfCheckItems: [...selfCheckItems, selfCheckItems[0]] }]) {
+      const response = await request('PATCH', invalid);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ code: 'INVALID_INPUT' });
+    }
+
+    const content = { title: 'Definite integrals', notes, selfCheckItems };
+    const patch = await request('PATCH', content);
+    expect(patch.status).toBe(200);
+    const { ticket: saved } = UpdateTicketResponseSchema.parse(await patch.json());
+    expect(saved).toMatchObject({ ...content, id: ticket!.id, status: 'not_started' });
+    expect(Date.parse(saved.updatedAt)).toBeGreaterThan(ticket!.updatedAt.getTime());
+    const get = await request('GET');
+    expect(get.status).toBe(200);
+    expect(TicketDetailsSchema.parse(await get.json())).toEqual(saved);
+
+    const legacy = await request('PATCH', { status: 'done' });
+    expect(legacy.status).toBe(200);
+    const legacyBody = await legacy.json();
+    expect(legacyBody.ticket.status).toBe('done');
+    expect(legacyBody).toEqual(UpdateTicketStatusResponseSchema.parse(legacyBody));
+    expect(TicketDetailsSchema.parse(await (await request('GET')).json())).toMatchObject({ ...content, status: 'done' });
+
+    const cleared = await request('PATCH', { notes: '', selfCheckItems: [] });
+    expect(cleared.status).toBe(200);
+    expect(UpdateTicketResponseSchema.parse(await cleared.json()).ticket)
+      .toMatchObject({ title: content.title, status: 'done', notes: '', selfCheckItems: [] });
+  });
+
+  it('appends parsed tickets from the current maximum and serializes append and delete operations', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const [exam] = await db.insert(exams).values({
+      userId: owner.user.id, title: 'Calculus', examDate: '2027-01-15',
+    }).returning({ id: exams.id });
+    const [first, removed, last] = await db.insert(tickets).values([
+      { examId: exam!.id, title: 'Limits', orderIndex: 1 },
+      { examId: exam!.id, title: 'Derivatives', orderIndex: 3 },
+      { examId: exam!.id, title: 'Integrals', orderIndex: 6 },
+    ]).returning({ id: tickets.id });
+    const append = (rawTicketsText: string) =>
+      trackerRequest('POST', `/exams/${exam!.id}/tickets`, owner.accessToken, { rawTicketsText });
+    const remove = (id: string) => trackerRequest('DELETE', `/tickets/${id}`, owner.accessToken);
+
+    const empty = await append('\r\n1.\r\n*\r\n-');
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toEqual({ code: 'INVALID_INPUT' });
+
+    const appended = await append('17. Series\r\n\r\n- Series');
+    expect(appended.status).toBe(201);
+    expect(AppendTicketsResponseSchema.parse(await appended.json()).tickets).toMatchObject([
+      { title: 'Series', orderIndex: 7, status: 'not_started', notes: '', selfCheckItems: [] },
+      { title: 'Series', orderIndex: 8, status: 'not_started', notes: '', selfCheckItems: [] },
+    ]);
+
+    const [deleted, appendA, appendB] = await Promise.all([remove(removed!.id), append('A\nB'), append('C\nD')]);
+    expect(deleted.status).toBe(204);
+    expect(await deleted.text()).toBe('');
+    expect(appendA.status).toBe(201);
+    expect(appendB.status).toBe(201);
+    expect((await remove(removed!.id)).status).toBe(404);
+
+    const response = await trackerRequest('GET', `/exams/${exam!.id}`, owner.accessToken);
+    const result = ExamDetailsResponseSchema.parse(await response.json()).tickets;
+    expect(result.map(({ orderIndex }) => orderIndex)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(result.slice(0, 4).map(({ title }) => title)).toEqual(['Limits', 'Integrals', 'Series', 'Series']);
+    expect(result.slice(0, 2).map(({ id }) => id)).toEqual([first!.id, last!.id]);
+    expect(result.slice(4).map(({ title }) => title).join('')).toMatch(/^(ABCD|CDAB)$/);
   });
 
   it('deletes only the requested exam and its tickets', async () => {

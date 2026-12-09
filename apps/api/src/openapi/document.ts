@@ -1,8 +1,8 @@
 import {
-  AuthErrorSchema, CreateExamResponseSchema, CreateExamSchema, ExamDetailsResponseSchema,
+  AppendTicketsResponseSchema, AppendTicketsSchema, AuthErrorSchema, CreateExamResponseSchema, CreateExamSchema, ExamDetailsResponseSchema,
   HealthResponseSchema, ListExamsResponseSchema, LoginSchema, MeResponseSchema,
-  RefreshResponseSchema, RegisterResponseSchema, RegisterSchema, ResourceIdSchema,
-  UpdateTicketStatusResponseSchema, UpdateTicketStatusSchema,
+  RefreshResponseSchema, RegisterResponseSchema, RegisterSchema, ResourceIdSchema, TicketDetailsSchema,
+  UpdateExamResponseSchema, UpdateExamSchema, UpdateTicketResponseSchema, UpdateTicketSchema, UpdateTicketStatusResponseSchema,
   type AuthError, type ResourceAccessError,
 } from '@tracker/shared';
 import { z } from 'zod';
@@ -19,8 +19,24 @@ const schemas = {
   CreatedExam: z.toJSONSchema(CreateExamResponseSchema),
   ExamList: z.toJSONSchema(ListExamsResponseSchema),
   ExamDetails: z.toJSONSchema(ExamDetailsResponseSchema),
-  UpdateTicketStatus: z.toJSONSchema(UpdateTicketStatusSchema, { io: 'input' }),
-  UpdatedTicket: z.toJSONSchema(UpdateTicketStatusResponseSchema),
+  UpdateExam: {
+    ...z.toJSONSchema(UpdateExamSchema, { io: 'input' }),
+    anyOf: Object.keys(UpdateExamSchema.shape).map((field) => ({ required: [field] })),
+  },
+  UpdatedExam: z.toJSONSchema(UpdateExamResponseSchema),
+  AppendTickets: z.toJSONSchema(AppendTicketsSchema, { io: 'input' }),
+  AppendedTickets: z.toJSONSchema(AppendTicketsResponseSchema),
+  TicketDetails: z.toJSONSchema(TicketDetailsSchema),
+  UpdateTicket: {
+    ...z.toJSONSchema(UpdateTicketSchema, { io: 'input' }),
+    anyOf: Object.keys(UpdateTicketSchema.shape).map((field) => ({ required: [field] })),
+  },
+  UpdatedTicketStatus: z.toJSONSchema(UpdateTicketStatusResponseSchema),
+  UpdatedTicket: z.toJSONSchema(UpdateTicketResponseSchema),
+  TicketUpdateResult: { oneOf: [
+    { $ref: '#/components/schemas/UpdatedTicketStatus' },
+    { $ref: '#/components/schemas/UpdatedTicket' },
+  ] },
 };
 
 function jsonContent(schema: keyof typeof schemas, example?: Record<string, string>) {
@@ -68,6 +84,10 @@ const trackerAccessErrors = {
 };
 const credentialsExample = { email: 'student@example.com', password: 'example-password' };
 const idParameter = { name: 'id', in: 'path', required: true, schema: z.toJSONSchema(ResourceIdSchema) };
+const examIdParameter = { ...idParameter, description: 'UUID экзамена.' };
+const ticketIdParameter = { ...idParameter, description: 'UUID билета.' };
+const invalidExamId = errorResponse('INVALID_INPUT', 'Неверный UUID экзамена.');
+const invalidTicketId = errorResponse('INVALID_INPUT', 'Неверный UUID билета.');
 
 export const openApiDocument = {
   openapi: '3.1.0',
@@ -183,38 +203,88 @@ export const openApiDocument = {
     '/api/exams/{id}': {
       get: {
         tags: ['Трекер'], summary: 'Получить экзамен и прогресс', security: bearerAuth,
-        parameters: [{ ...idParameter, description: 'UUID экзамена.' }],
+        parameters: [examIdParameter],
         description: 'Билеты отсортированы по orderIndex. Прогресс — округлённая доля готовых билетов. Остаток дней рассчитывается по UTC.',
         responses: {
           200: { ...jsonResponse('Экзамен, билеты, процент готовности и остаток дней.', 'ExamDetails'), headers: noStore },
-          400: errorResponse('INVALID_INPUT', 'Неверный UUID экзамена.'),
+          400: invalidExamId,
           ...trackerAccessErrors,
+        },
+      },
+      patch: {
+        tags: ['Трекер'], summary: 'Изменить название или дату экзамена', security: bearerAuth,
+        parameters: [examIdParameter],
+        requestBody: {
+          required: true,
+          description: 'Укажите хотя бы одно поле. Тело до 16 КиБ.',
+          content: jsonContent('UpdateExam', { title: 'Матанализ II' }),
+        },
+        responses: {
+          200: { ...jsonResponse('Обновлённый экзамен и состояние шеринга.', 'UpdatedExam'), headers: noStore },
+          400: errorResponse('INVALID_INPUT', 'Неверный UUID, Content-Type, JSON или поля.'),
+          ...trackerAccessErrors,
+          413: bodyTooLarge,
         },
       },
       delete: {
         tags: ['Трекер'], summary: 'Удалить экзамен и его билеты', security: bearerAuth,
-        parameters: [{ ...idParameter, description: 'UUID экзамена.' }],
+        parameters: [examIdParameter],
         responses: {
           204: { description: 'Экзамен и его билеты удалены.' },
-          400: errorResponse('INVALID_INPUT', 'Неверный UUID экзамена.'),
+          400: invalidExamId,
           ...trackerAccessErrors,
         },
       },
     },
-    '/api/tickets/{id}': {
-      patch: {
-        tags: ['Трекер'], summary: 'Изменить статус билета', security: bearerAuth,
-        parameters: [{ ...idParameter, description: 'UUID билета.' }],
+    '/api/exams/{id}/tickets': {
+      post: {
+        tags: ['Трекер'], summary: 'Добавить билеты в существующий экзамен', security: bearerAuth,
+        parameters: [examIdParameter],
         requestBody: {
           required: true,
-          description: 'Тело до 16 КиБ.',
-          content: jsonContent('UpdateTicketStatus', { status: 'done' }),
+          description: 'Один билет на строку. Тело до 16 КиБ.',
+          content: jsonContent('AppendTickets', { rawTicketsText: '1. Предел функции\n2. Непрерывность' }),
         },
         responses: {
-          200: jsonResponse('Билет с сохранённым статусом и временем обновления.', 'UpdatedTicket'),
-          400: errorResponse('INVALID_INPUT', 'Неверный UUID, Content-Type, JSON или статус.'),
+          201: { ...jsonResponse('Билеты добавлены в конец списка.', 'AppendedTickets'), headers: noStore },
+          400: errorResponse('INVALID_INPUT', 'Неверный UUID, Content-Type, JSON, поля или пустой список билетов.'),
           ...trackerAccessErrors,
           413: bodyTooLarge,
+        },
+      },
+    },
+    '/api/tickets/{id}': {
+      get: {
+        tags: ['Трекер'], summary: 'Получить полную карточку билета', security: bearerAuth,
+        parameters: [ticketIdParameter],
+        responses: {
+          200: { ...jsonResponse('Билет, заметки и вопросы самопроверки.', 'TicketDetails'), headers: noStore },
+          400: invalidTicketId,
+          ...trackerAccessErrors,
+        },
+      },
+      patch: {
+        tags: ['Трекер'], summary: 'Изменить статус или содержимое билета', security: bearerAuth,
+        parameters: [ticketIdParameter],
+        requestBody: {
+          required: true,
+          description: 'Укажите хотя бы одно поле. Тело до 16 КиБ для смены статуса или до 1 МиБ при редактировании контента.',
+          content: jsonContent('UpdateTicket', { status: 'done' }),
+        },
+        responses: {
+          200: jsonResponse('При смене только статуса возвращается краткий билет. При редактировании контента возвращается полная карточка.', 'TicketUpdateResult'),
+          400: errorResponse('INVALID_INPUT', 'Неверный UUID, Content-Type, JSON или поля.'),
+          ...trackerAccessErrors,
+          413: errorResponse('INVALID_INPUT', 'Тело больше 16 КиБ для смены статуса или 1 МиБ для редактирования контента.'),
+        },
+      },
+      delete: {
+        tags: ['Трекер'], summary: 'Удалить билет', security: bearerAuth,
+        parameters: [ticketIdParameter],
+        responses: {
+          204: { description: 'Билет удалён, оставшиеся билеты перенумерованы.' },
+          400: invalidTicketId,
+          ...trackerAccessErrors,
         },
       },
     },

@@ -29,6 +29,7 @@ erDiagram
         text title
         date exam_date
         timestamptz created_at
+        text share_token UK
     }
 
     tickets {
@@ -50,7 +51,7 @@ erDiagram
     }
 ```
 
-- Все поля обязательны (`NOT NULL`). Все внешние ключи используют `ON DELETE CASCADE`.
+- `exams.share_token` уникален и принимает `NULL` для экзамена с выключенным шерингом. Остальные поля обязательны. Все внешние ключи используют `ON DELETE CASCADE`.
 - `ticket_status` — перечисление `not_started`, `in_progress`, `repeat`, `done`. Билет создаётся со статусом `not_started` по умолчанию.
 - Заметки и вопросы самопроверки по умолчанию пустые. `ai_usage_kind` принимает `notes` и `questions`.
 - Индексы находятся на `refresh_sessions(user_id)`, `exams(user_id, created_at, id)`, `tickets(exam_id, order_index)` и `ai_usage(user_id, created_at)`. Индекс экзаменов поддерживает фильтрацию по владельцу и сортировку списка от новых к старым. Индекс обращений к AI поддерживает подсчёт дневного лимита пользователя.

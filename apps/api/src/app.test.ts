@@ -16,10 +16,15 @@ const deleteExam = vi.fn<TrackerStore['deleteExam']>();
 const updateTicketStatus = vi.fn<TrackerStore['updateTicketStatus']>();
 const listExams = vi.fn<TrackerStore['listExams']>();
 const createExam = vi.fn<TrackerStore['createExam']>();
+const updateExam = vi.fn<TrackerStore['updateExam']>();
+const appendTickets = vi.fn<TrackerStore['appendTickets']>();
+const findTicket = vi.fn<TrackerStore['findTicket']>();
+const updateTicket = vi.fn<TrackerStore['updateTicket']>();
+const deleteTicket = vi.fn<TrackerStore['deleteTicket']>();
 const app = createApp(
   { register, refresh, login, logout, authenticate },
   { exam: examOwner, ticket: ticketOwner },
-  { findExam, updateTicketStatus, listExams, createExam, deleteExam },
+  { findExam, updateTicketStatus, listExams, createExam, deleteExam, updateExam, appendTickets, findTicket, updateTicket, deleteTicket },
 );
 
 describe('GET /api/health', () => {
@@ -40,7 +45,7 @@ describe('Swagger API', () => {
     expect(document.openapi).toBe('3.1.0');
     expect(Object.keys(document.paths).sort()).toEqual([
       '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/refresh', '/api/auth/register',
-      '/api/exams', '/api/exams/{id}', '/api/health', '/api/tickets/{id}',
+      '/api/exams', '/api/exams/{id}', '/api/exams/{id}/tickets', '/api/health', '/api/tickets/{id}',
     ]);
     expect(document.paths['/api/auth/register'].post.responses['201'].headers).toHaveProperty('Set-Cookie');
     expect(document.paths['/api/auth/refresh'].post.security).toEqual([{ refreshCookie: [] }]);
@@ -56,11 +61,23 @@ describe('Swagger API', () => {
     expect(removeExam.security).toEqual([{ bearerAuth: [] }]);
     expect(Object.keys(removeExam.responses)).toEqual(['204', '400', '401', '403', '404']);
     expect(removeExam.responses['204']).not.toHaveProperty('content');
-    const patch = document.paths['/api/tickets/{id}'].patch;
-    expect(patch.security).toEqual([{ bearerAuth: [] }]);
+    const editExam = document.paths['/api/exams/{id}'].patch;
+    const append = document.paths['/api/exams/{id}/tickets'].post;
+    const { get: getTicket, patch, delete: deleteTicket } = document.paths['/api/tickets/{id}'];
+    for (const [operation, status] of [
+      [editExam, '200'], [append, '201'], [getTicket, '200'], [patch, '200'], [deleteTicket, '204'],
+    ]) {
+      expect(operation.security).toEqual([{ bearerAuth: [] }]);
+      expect(Object.keys(operation.responses)).toEqual(expect.arrayContaining([status, '400', '401', '403', '404']));
+    }
+    expect(deleteTicket.responses['204']).not.toHaveProperty('content');
     expect(Object.keys(patch.responses)).toEqual(['200', '400', '401', '403', '404', '413']);
-    expect(document.components.schemas.UpdateTicketStatus.properties.status.enum)
-      .toEqual(['not_started', 'in_progress', 'repeat', 'done']);
+    const schemas = document.components.schemas;
+    expect(schemas.UpdateTicket.properties.status.enum).toEqual(['not_started', 'in_progress', 'repeat', 'done']);
+    expect(schemas.UpdateTicket.properties.notes.maxLength).toBe(20_000);
+    expect(schemas.UpdateTicket.properties.selfCheckItems.maxItems).toBe(30);
+    expect(schemas.UpdateExam.anyOf).toContainEqual({ required: ['title'] });
+    expect(schemas.TicketUpdateResult.oneOf).toHaveLength(2);
     expect(document.components.securitySchemes.refreshCookie).toMatchObject({
       type: 'apiKey', in: 'cookie', name: '__Host-tracker-refresh',
     });
@@ -296,7 +313,8 @@ describe('/api tracker', () => {
     ['{"status":"unknown"}', 'application/json', 400],
     ['{"status":"done"}', 'text/plain', 400],
     [JSON.stringify({ status: 'done', padding: 'x'.repeat(16 * 1024) }), 'application/json', 413],
-  ])('rejects invalid status requests before saving', async (body, contentType, status) => {
+    [JSON.stringify({ notes: 'x'.repeat(1024 * 1024) }), 'application/json', 413],
+  ])('rejects malformed or oversized ticket updates before saving', async (body, contentType, status) => {
     authenticate.mockResolvedValueOnce(user);
     ticketOwner.mockResolvedValueOnce(user.id);
 
@@ -307,5 +325,6 @@ describe('/api tracker', () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toEqual({ code: 'INVALID_INPUT' });
     expect(updateTicketStatus).not.toHaveBeenCalled();
+    expect(updateTicket).not.toHaveBeenCalled();
   });
 });
