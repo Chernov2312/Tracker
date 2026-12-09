@@ -1,6 +1,7 @@
 import {
   AiNotesRequestSchema, AiStatusResponseSchema, AiTicketResponseSchema,
   AppendTicketsResponseSchema, AppendTicketsSchema, AuthErrorSchema, CreateExamResponseSchema, CreateExamSchema, ExamDetailsResponseSchema,
+  SharedExamResponseSchema, ShareTokenResponseSchema,
   HealthResponseSchema, ListExamsResponseSchema, LoginSchema, MeResponseSchema,
   RefreshResponseSchema, RegisterResponseSchema, RegisterSchema, ResourceIdSchema, TicketDetailsSchema,
   UpdateExamResponseSchema, UpdateExamSchema, UpdateTicketResponseSchema, UpdateTicketSchema, UpdateTicketStatusResponseSchema,
@@ -41,6 +42,8 @@ const schemas = {
   AiStatus: z.toJSONSchema(AiStatusResponseSchema),
   AiNotesRequest: z.toJSONSchema(AiNotesRequestSchema, { io: 'input' }),
   AiTicket: z.toJSONSchema(AiTicketResponseSchema),
+  ShareToken: z.toJSONSchema(ShareTokenResponseSchema),
+  SharedExam: z.toJSONSchema(SharedExamResponseSchema),
 };
 
 function jsonContent(schema: keyof typeof schemas, example?: Record<string, string>) {
@@ -253,6 +256,42 @@ export const openApiDocument = {
           204: { description: 'Экзамен и его билеты удалены.' },
           400: invalidExamId,
           ...trackerAccessErrors,
+        },
+      },
+    },
+    '/api/exams/{id}/share': {
+      post: {
+        tags: ['Трекер'], summary: 'Включить публичную ссылку', security: bearerAuth,
+        parameters: [examIdParameter],
+        description: 'Если ссылка уже включена, возвращает прежний токен. Новый токен содержит не меньше 24 URL-safe символов.',
+        responses: {
+          200: { ...jsonResponse('Токен публичной ссылки.', 'ShareToken'), headers: noStore },
+          400: invalidExamId,
+          ...trackerAccessErrors,
+        },
+      },
+      delete: {
+        tags: ['Трекер'], summary: 'Выключить публичную ссылку', security: bearerAuth,
+        parameters: [examIdParameter],
+        responses: {
+          204: { description: 'Токен сброшен. Публичная ссылка сразу перестаёт открываться.' },
+          400: invalidExamId,
+          ...trackerAccessErrors,
+        },
+      },
+    },
+    '/api/share/{token}': {
+      get: {
+        tags: ['Трекер'], summary: 'Открыть экзамен по публичной ссылке',
+        parameters: [{
+          name: 'token', in: 'path', required: true,
+          schema: { type: 'string', minLength: 1 },
+          description: 'Токен публичной ссылки.',
+        }],
+        description: 'Авторизация не нужна. В ответе нет статусов билетов владельца. Конспект и вопросы самопроверки берутся из билетов.',
+        responses: {
+          200: { ...jsonResponse('Актуальные название, дата и билеты без статусов.', 'SharedExam'), headers: noStore },
+          404: errorResponse('NOT_FOUND', 'Токен неверный или шеринг выключен.'),
         },
       },
     },

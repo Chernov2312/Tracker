@@ -4,7 +4,8 @@ import {
   AiStatusResponseSchema, AiTicketResponseSchema, AppendTicketsResponseSchema, AuthErrorSchema,
   CreateExamResponseSchema, ExamDetailsResponseSchema, ListExamsResponseSchema,
   LoginResponseSchema, MeResponseSchema,
-  RefreshResponseSchema, RegisterResponseSchema, TicketDetailsSchema, UpdateExamResponseSchema,
+  RefreshResponseSchema, RegisterResponseSchema, SharedExamResponseSchema, ShareTokenResponseSchema,
+  TicketDetailsSchema, UpdateExamResponseSchema,
   UpdateTicketResponseSchema, UpdateTicketStatusResponseSchema,
 } from '@tracker/shared';
 import { eq, inArray } from 'drizzle-orm';
@@ -356,7 +357,7 @@ describe('auth with PostgreSQL', () => {
       title: 'Linear Algebra', examDate: '2027-02-12', shareToken, isShared: true,
     });
     const details = await trackerRequest('GET', path, owner.accessToken);
-    expect((await details.json()).exam).not.toHaveProperty('shareToken');
+    expect(ExamDetailsResponseSchema.parse(await details.json()).exam.shareToken).toBe(shareToken);
   });
 
   it('persists full ticket content, supports clearing it, and preserves the status-only response', async () => {
@@ -580,5 +581,69 @@ describe('auth with PostgreSQL', () => {
     expect(stored?.notes).toBe(fullNotes);
     expect(stored?.selfCheckItems).toHaveLength(29);
     expect(stored?.selfCheckItems.slice(0, 26)).toEqual(existing);
+  });
+
+  it('shares an exam without owner statuses and revokes the public link', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const visitor = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const created = await app.request('/api/exams', {
+      method: 'POST',
+      headers: { ...bearer(owner.accessToken), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Shared exam',
+        examDate: '2027-01-15',
+        rawTicketsText: '1. Limits\n2. Derivatives',
+      }),
+    });
+    const { exam } = CreateExamResponseSchema.parse(await created.json());
+    const question = {
+      id: randomUUID(),
+      question: 'Что такое предел?',
+      answer: 'Значение, к которому стремится функция.',
+    };
+    await db.update(tickets).set({ status: 'done', notes: '# План', selfCheckItems: [question] })
+      .where(eq(tickets.examId, exam.id));
+
+    const share = (token?: string) => app.request(`/api/exams/${exam.id}/share`, {
+      method: 'POST',
+      headers: token ? bearer(token) : {},
+    });
+    expect((await share()).status).toBe(401);
+    expect((await share(visitor.accessToken)).status).toBe(403);
+
+    const enabled = await share(owner.accessToken);
+    expect(enabled.status).toBe(200);
+    expect(enabled.headers.get('Cache-Control')).toBe('no-store');
+    const { shareToken } = ShareTokenResponseSchema.parse(await enabled.json());
+    expect(shareToken.length).toBeGreaterThanOrEqual(24);
+    expect(ShareTokenResponseSchema.parse(await (await share(owner.accessToken)).json()).shareToken).toBe(shareToken);
+    expect(ExamDetailsResponseSchema.parse(await (await app.request(`/api/exams/${exam.id}`, {
+      headers: bearer(owner.accessToken),
+    })).json()).exam.shareToken).toBe(shareToken);
+
+    const publicExam = await app.request(`/api/share/${shareToken}`);
+    expect(publicExam.status).toBe(200);
+    expect(publicExam.headers.get('Cache-Control')).toBe('no-store');
+    const body = SharedExamResponseSchema.parse(await publicExam.json());
+    expect(body).toEqual({
+      exam: { title: 'Shared exam', examDate: '2027-01-15', ticketCount: 2 },
+      tickets: [
+        { orderIndex: 1, title: 'Limits', notes: '# План', selfCheckItems: [question] },
+        { orderIndex: 2, title: 'Derivatives', notes: '# План', selfCheckItems: [question] },
+      ],
+    });
+    expect(JSON.stringify(body)).not.toContain('done');
+    expect((await app.request('/api/share/missing-token')).status).toBe(404);
+
+    const revoked = await app.request(`/api/exams/${exam.id}/share`, {
+      method: 'DELETE',
+      headers: bearer(owner.accessToken),
+    });
+    expect(revoked.status).toBe(204);
+    expect(await revoked.text()).toBe('');
+    expect((await app.request(`/api/share/${shareToken}`)).status).toBe(404);
+    expect(ExamDetailsResponseSchema.parse(await (await app.request(`/api/exams/${exam.id}`, {
+      headers: bearer(owner.accessToken),
+    })).json()).exam.shareToken).toBeNull();
   });
 });

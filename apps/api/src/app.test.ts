@@ -22,12 +22,18 @@ const appendTickets = vi.fn<TrackerStore['appendTickets']>();
 const findTicket = vi.fn<TrackerStore['findTicket']>();
 const updateTicket = vi.fn<TrackerStore['updateTicket']>();
 const deleteTicket = vi.fn<TrackerStore['deleteTicket']>();
+const enableShare = vi.fn<TrackerStore['enableShare']>();
+const disableShare = vi.fn<TrackerStore['disableShare']>();
+const findSharedExam = vi.fn<TrackerStore['findSharedExam']>();
 const aiStatus = vi.fn<AiService['status']>();
 const aiGenerate = vi.fn<AiService['generate']>();
 const app = createApp(
   { register, refresh, login, logout, authenticate },
   { exam: examOwner, ticket: ticketOwner },
-  { findExam, updateTicketStatus, listExams, createExam, deleteExam, updateExam, appendTickets, findTicket, updateTicket, deleteTicket },
+  {
+    findExam, updateTicketStatus, listExams, createExam, deleteExam, updateExam, appendTickets, findTicket, updateTicket, deleteTicket,
+    enableShare, disableShare, findSharedExam,
+  },
   { status: aiStatus, generate: aiGenerate },
 );
 
@@ -50,7 +56,8 @@ describe('Swagger API', () => {
     expect(Object.keys(document.paths).sort()).toEqual([
       '/api/ai/status',
       '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/refresh', '/api/auth/register',
-      '/api/exams', '/api/exams/{id}', '/api/exams/{id}/tickets', '/api/health', '/api/tickets/{id}',
+      '/api/exams', '/api/exams/{id}', '/api/exams/{id}/share', '/api/exams/{id}/tickets', '/api/health',
+      '/api/share/{token}', '/api/tickets/{id}',
       '/api/tickets/{id}/ai/notes', '/api/tickets/{id}/ai/questions',
     ]);
     expect(document.paths['/api/auth/register'].post.responses['201'].headers).toHaveProperty('Set-Cookie');

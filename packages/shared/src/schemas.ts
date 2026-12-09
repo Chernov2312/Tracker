@@ -103,6 +103,26 @@ export const SelfCheckItemSchema = z.object({
 });
 export type SelfCheckItem = z.infer<typeof SelfCheckItemSchema>;
 
+export const ShareTokenResponseSchema = z.object({
+  shareToken: z.string().min(24),
+});
+export type ShareTokenResponse = z.infer<typeof ShareTokenResponseSchema>;
+
+export const SharedExamResponseSchema = z.object({
+  exam: z.object({
+    title: z.string(),
+    examDate: z.iso.date(),
+    ticketCount: z.int().nonnegative(),
+  }),
+  tickets: z.array(z.object({
+    orderIndex: z.int(),
+    title: z.string(),
+    notes: postgresText,
+    selfCheckItems: z.array(SelfCheckItemSchema),
+  })),
+});
+export type SharedExamResponse = z.infer<typeof SharedExamResponseSchema>;
+
 export const MAX_TICKET_NOTES_LENGTH = 20_000;
 export const MAX_SELF_CHECK_ITEMS = 30;
 
@@ -131,7 +151,9 @@ export const UpdateTicketResponseSchema = z.object({ ticket: TicketDetailsSchema
 export type UpdateTicketResponse = z.infer<typeof UpdateTicketResponseSchema>;
 
 export const ExamDetailsResponseSchema = z.object({
-  exam: ExamDtoSchema,
+  exam: ExamDtoSchema.extend({
+    shareToken: z.string().min(24).nullable(),
+  }),
   tickets: z.array(TicketDtoSchema),
   progressPercent: z.int().min(0).max(100),
   daysLeft: z.int().nonnegative(),
