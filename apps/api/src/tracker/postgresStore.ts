@@ -23,6 +23,7 @@ export type TrackerStore = {
   enableShare(userId: string, examId: string): Promise<string | null>;
   disableShare(userId: string, examId: string): Promise<boolean>;
   findSharedExam(token: string): Promise<SharedExamResponse | null>;
+  copySharedExam(userId: string, token: string): Promise<string | null>;
 };
 
 function toExamDto({ id, userId, title, examDate, createdAt }: typeof exams.$inferSelect): ExamDto {
@@ -197,6 +198,34 @@ export function createPostgresTrackerStore(db: Db): TrackerStore {
         exam: { title: exam.title, examDate: exam.examDate, ticketCount: rows.length },
         tickets: rows,
       };
+    },
+
+    async copySharedExam(userId, token) {
+      return db.transaction(async (tx) => {
+        const [source] = await tx.select().from(exams).where(eq(exams.shareToken, token)).for('key share');
+        if (!source) return null;
+
+        const sourceTickets = await tx.select().from(tickets)
+          .where(eq(tickets.examId, source.id))
+          .orderBy(tickets.orderIndex, tickets.id);
+        const [created] = await tx.insert(exams).values({
+          userId,
+          title: source.title,
+          examDate: source.examDate,
+        }).returning({ id: exams.id });
+        if (!created) return null;
+        if (sourceTickets.length > 0) {
+          await tx.insert(tickets).values(sourceTickets.map((ticket) => ({
+            examId: created.id,
+            orderIndex: ticket.orderIndex,
+            title: ticket.title,
+            status: 'not_started' as const,
+            notes: ticket.notes,
+            selfCheckItems: ticket.selfCheckItems,
+          })));
+        }
+        return created.id;
+      });
     },
   };
 }

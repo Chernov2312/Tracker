@@ -4,7 +4,7 @@ import {
   AiStatusResponseSchema, AiTicketResponseSchema, AppendTicketsResponseSchema, AuthErrorSchema,
   CreateExamResponseSchema, ExamDetailsResponseSchema, ListExamsResponseSchema,
   LoginResponseSchema, MeResponseSchema,
-  RefreshResponseSchema, RegisterResponseSchema, SharedExamResponseSchema, ShareTokenResponseSchema,
+  CopySharedExamResponseSchema, RefreshResponseSchema, RegisterResponseSchema, SharedExamResponseSchema, ShareTokenResponseSchema,
   TicketDetailsSchema, UpdateExamResponseSchema,
   UpdateTicketResponseSchema, UpdateTicketStatusResponseSchema,
 } from '@tracker/shared';
@@ -645,5 +645,63 @@ describe('auth with PostgreSQL', () => {
     expect(ExamDetailsResponseSchema.parse(await (await app.request(`/api/exams/${exam.id}`, {
       headers: bearer(owner.accessToken),
     })).json()).exam.shareToken).toBeNull();
+  });
+
+  it('copies a shared exam with notes and keeps the copy after the link is revoked', async () => {
+    const owner = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const visitor = RegisterResponseSchema.parse(await (await register(emailForTest())).json());
+    const created = await app.request('/api/exams', {
+      method: 'POST',
+      headers: { ...bearer(owner.accessToken), 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Shared exam',
+        examDate: '2027-01-15',
+        rawTicketsText: '1. Limits',
+      }),
+    });
+    const { exam } = CreateExamResponseSchema.parse(await created.json());
+    const question = {
+      id: randomUUID(),
+      question: 'Что такое предел?',
+      answer: 'Значение, к которому стремится функция.',
+    };
+    await db.update(tickets).set({ status: 'done', notes: '# План', selfCheckItems: [question] })
+      .where(eq(tickets.examId, exam.id));
+    const { shareToken } = ShareTokenResponseSchema.parse(await (await app.request(`/api/exams/${exam.id}/share`, {
+      method: 'POST',
+      headers: bearer(owner.accessToken),
+    })).json());
+
+    const copy = (token: string, accessToken?: string) => app.request(`/api/share/${token}/copy`, {
+      method: 'POST',
+      headers: accessToken ? bearer(accessToken) : {},
+    });
+    expect((await copy(shareToken)).status).toBe(401);
+    expect((await copy('missing-token', visitor.accessToken)).status).toBe(404);
+
+    const response = await copy(shareToken, visitor.accessToken);
+    expect(response.status).toBe(201);
+    const { examId } = CopySharedExamResponseSchema.parse(await response.json());
+    expect(examId).not.toBe(exam.id);
+
+    const copied = ExamDetailsResponseSchema.parse(await (await app.request(`/api/exams/${examId}`, {
+      headers: bearer(visitor.accessToken),
+    })).json());
+    expect(copied.exam).toMatchObject({
+      userId: visitor.user.id, title: 'Shared exam', examDate: '2027-01-15', shareToken: null,
+    });
+    expect(copied.tickets).toEqual([expect.objectContaining({ title: 'Limits', status: 'not_started' })]);
+    const [stored] = await db.select({
+      notes: tickets.notes,
+      selfCheckItems: tickets.selfCheckItems,
+      status: tickets.status,
+    }).from(tickets).where(eq(tickets.examId, examId));
+    expect(stored).toEqual({ notes: '# План', selfCheckItems: [question], status: 'not_started' });
+
+    await app.request(`/api/exams/${exam.id}/share`, { method: 'DELETE', headers: bearer(owner.accessToken) });
+    expect((await app.request(`/api/share/${shareToken}`)).status).toBe(404);
+    expect((await app.request(`/api/exams/${examId}`, { headers: bearer(visitor.accessToken) })).status).toBe(200);
+    const [original] = await db.select({ status: tickets.status }).from(tickets).where(eq(tickets.examId, exam.id));
+    expect(original?.status).toBe('done');
   });
 });

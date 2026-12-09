@@ -1,7 +1,7 @@
 import {
   AiNotesRequestSchema, AiStatusResponseSchema, AiTicketResponseSchema,
   AppendTicketsResponseSchema, AppendTicketsSchema, AuthErrorSchema, CreateExamResponseSchema, CreateExamSchema, ExamDetailsResponseSchema,
-  SharedExamResponseSchema, ShareTokenResponseSchema,
+  CopySharedExamResponseSchema, SharedExamResponseSchema, ShareTokenResponseSchema,
   HealthResponseSchema, ListExamsResponseSchema, LoginSchema, MeResponseSchema,
   RefreshResponseSchema, RegisterResponseSchema, RegisterSchema, ResourceIdSchema, TicketDetailsSchema,
   UpdateExamResponseSchema, UpdateExamSchema, UpdateTicketResponseSchema, UpdateTicketSchema, UpdateTicketStatusResponseSchema,
@@ -44,6 +44,7 @@ const schemas = {
   AiTicket: z.toJSONSchema(AiTicketResponseSchema),
   ShareToken: z.toJSONSchema(ShareTokenResponseSchema),
   SharedExam: z.toJSONSchema(SharedExamResponseSchema),
+  CopiedExam: z.toJSONSchema(CopySharedExamResponseSchema),
 };
 
 function jsonContent(schema: keyof typeof schemas, example?: Record<string, string>) {
@@ -277,6 +278,22 @@ export const openApiDocument = {
           204: { description: 'Токен сброшен. Публичная ссылка сразу перестаёт открываться.' },
           400: invalidExamId,
           ...trackerAccessErrors,
+        },
+      },
+    },
+    '/api/share/{token}/copy': {
+      post: {
+        tags: ['Трекер'], summary: 'Скопировать расшаренный экзамен себе', security: bearerAuth,
+        parameters: [{
+          name: 'token', in: 'path', required: true,
+          schema: { type: 'string', minLength: 1 },
+          description: 'Токен публичной ссылки.',
+        }],
+        description: 'Создаёт независимый экзамен. Статусы билетов становятся not_started. Конспект и вопросы копируются. Несколько копий одного экзамена не блокируют друг друга.',
+        responses: {
+          201: { ...jsonResponse('Идентификатор нового экзамена.', 'CopiedExam'), headers: noStore },
+          401: bearerError,
+          404: errorResponse('NOT_FOUND', 'Токен неверный или шеринг выключен.'),
         },
       },
     },

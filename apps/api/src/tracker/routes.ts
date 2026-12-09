@@ -1,7 +1,7 @@
 import { AppendTicketsSchema, CreateExamSchema, parseTicketsText, UpdateExamSchema, UpdateTicketSchema } from '@tracker/shared';
 import type {
-  AppendTicketsResponse, CreateExamResponse, ExamDetailsResponse, ListExamsResponse, ResourceAccessError, SharedExamResponse,
-  ShareTokenResponse, TicketDetails, UpdateExamResponse, UpdateTicketResponse, UpdateTicketStatusResponse,
+  AppendTicketsResponse, CopySharedExamResponse, CreateExamResponse, ExamDetailsResponse, ListExamsResponse, ResourceAccessError,
+  SharedExamResponse, ShareTokenResponse, TicketDetails, UpdateExamResponse, UpdateTicketResponse, UpdateTicketStatusResponse,
 } from '@tracker/shared';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -89,6 +89,14 @@ export function createTrackerRoutes(store: TrackerStore) {
     if (!disabled) return c.json<ResourceAccessError>({ code: 'NOT_FOUND' }, 404);
 
     return c.body(null, 204);
+  });
+
+  tracker.post('/share/:token/copy', async (c) => {
+    const examId = await store.copySharedExam(c.get('currentUser').id, c.req.param('token'));
+    if (!examId) return c.json<ResourceAccessError>({ code: 'NOT_FOUND' }, 404);
+
+    c.header('Cache-Control', 'no-store');
+    return c.json<CopySharedExamResponse>({ examId }, 201);
   });
 
   tracker.get('/share/:token', async (c) => {
