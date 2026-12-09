@@ -6,6 +6,7 @@ ER-диаграмма PostgreSQL по [схеме Drizzle](../apps/api/src/db/sc
 erDiagram
     users ||..o{ refresh_sessions : "имеет сессии"
     users ||..o{ exams : "владеет экзаменами"
+    users ||..o{ ai_usage : "делает AI-запросы"
     exams ||..o{ tickets : "содержит билеты"
 
     users {
@@ -36,10 +37,20 @@ erDiagram
         integer order_index
         text title
         ticket_status status
+        text notes
+        jsonb self_check_items
         timestamptz updated_at
+    }
+
+    ai_usage {
+        uuid id PK
+        uuid user_id FK
+        ai_usage_kind kind
+        timestamptz created_at
     }
 ```
 
 - Все поля обязательны (`NOT NULL`). Все внешние ключи используют `ON DELETE CASCADE`.
 - `ticket_status` — перечисление `not_started`, `in_progress`, `repeat`, `done`. Билет создаётся со статусом `not_started` по умолчанию.
-- Индексы находятся на `refresh_sessions(user_id)`, `exams(user_id, created_at, id)` и `tickets(exam_id, order_index)`. Индекс экзаменов поддерживает фильтрацию по владельцу и сортировку списка от новых к старым.
+- Заметки и вопросы самопроверки по умолчанию пустые. `ai_usage_kind` принимает `notes` и `questions`.
+- Индексы находятся на `refresh_sessions(user_id)`, `exams(user_id, created_at, id)`, `tickets(exam_id, order_index)` и `ai_usage(user_id, created_at)`. Индекс экзаменов поддерживает фильтрацию по владельцу и сортировку списка от новых к старым. Индекс обращений к AI поддерживает подсчёт дневного лимита пользователя.
