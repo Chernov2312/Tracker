@@ -66,6 +66,8 @@ GitHub Actions запускает проверки при push в `main` и ве
 
 ## Локальная разработка
 
+`npm run dev` и локальный Compose по умолчанию используют `mock` для генерации без ключа. Compose для выкладки по умолчанию использует `disabled`. Для OpenRouter укажите `AI_PROVIDER=openrouter` и `OPENROUTER_API_KEY` в серверном окружении. `OPENROUTER_MODEL` меняет модель. `AI_DAILY_LIMIT_PER_USER` задаёт лимит на пользователя за день по UTC, по умолчанию 20. [Модель DeepSeek Flash по умолчанию](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017)
+
 Потребуются Node.js ветки 22 начиная с 22.13 или Node.js 24 и новее, npm, PostgreSQL и ключи JWT в корневом `.env`. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL`.
 
 ```sh
