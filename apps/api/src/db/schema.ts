@@ -1,7 +1,8 @@
-import { date, index, integer, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { TICKET_STATUSES } from '@tracker/shared';
+import { date, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { AI_USAGE_KINDS, TICKET_STATUSES, type SelfCheckItem } from '@tracker/shared';
 
 export const ticketStatus = pgEnum('ticket_status', TICKET_STATUSES);
+export const aiUsageKind = pgEnum('ai_usage_kind', AI_USAGE_KINDS);
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
@@ -31,5 +32,14 @@ export const tickets = pgTable('tickets', {
   orderIndex: integer('order_index').notNull(),
   title: text().notNull(),
   status: ticketStatus().notNull().default('not_started'),
+  notes: text().notNull().default(''),
+  selfCheckItems: jsonb('self_check_items').$type<SelfCheckItem[]>().notNull().default([]),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index().on(table.examId, table.orderIndex)]);
+
+export const aiUsage = pgTable('ai_usage', {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind: aiUsageKind().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [index().on(table.userId, table.createdAt)]);

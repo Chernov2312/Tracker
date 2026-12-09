@@ -56,6 +56,13 @@ export const CreateExamSchema = z.object({
 });
 export type CreateExamInput = z.infer<typeof CreateExamSchema>;
 
+export const UpdateExamSchema = CreateExamSchema.pick({ title: true, examDate: true }).partial()
+  .refine(({ title, examDate }) => title !== undefined || examDate !== undefined, 'At least one field is required');
+export type UpdateExamInput = z.infer<typeof UpdateExamSchema>;
+
+export const AppendTicketsSchema = CreateExamSchema.pick({ rawTicketsText: true });
+export type AppendTicketsInput = z.infer<typeof AppendTicketsSchema>;
+
 export const UpdateTicketStatusSchema = z.object({ status: TicketStatusSchema });
 
 export const ExamDtoSchema = z.object({
@@ -70,6 +77,12 @@ export type ExamDto = z.infer<typeof ExamDtoSchema>;
 export const CreateExamResponseSchema = z.object({ exam: ExamDtoSchema });
 export type CreateExamResponse = z.infer<typeof CreateExamResponseSchema>;
 
+export const UpdateExamResponseSchema = ExamDtoSchema.extend({
+  shareToken: z.string().min(24).nullable(),
+  isShared: z.boolean(),
+});
+export type UpdateExamResponse = z.infer<typeof UpdateExamResponseSchema>;
+
 export const ListExamsResponseSchema = z.object({ exams: z.array(ExamDtoSchema) });
 export type ListExamsResponse = z.infer<typeof ListExamsResponseSchema>;
 
@@ -83,6 +96,37 @@ export const TicketDtoSchema = z.object({
 });
 export type TicketDto = z.infer<typeof TicketDtoSchema>;
 
+export const SelfCheckItemSchema = z.object({
+  id: ResourceIdSchema,
+  question: postgresText.min(1).max(500),
+  answer: postgresText.max(2000),
+});
+export type SelfCheckItem = z.infer<typeof SelfCheckItemSchema>;
+
+const ticketContent = {
+  notes: postgresText.max(20_000),
+  selfCheckItems: z.array(SelfCheckItemSchema).max(30),
+};
+
+export const TicketDetailsSchema = TicketDtoSchema.extend(ticketContent);
+export type TicketDetails = z.infer<typeof TicketDetailsSchema>;
+
+export const UpdateTicketSchema = UpdateTicketStatusSchema.extend({
+  title: CreateExamSchema.shape.title,
+  ...ticketContent,
+}).partial().refine(
+  ({ status, title, notes, selfCheckItems }) =>
+    status !== undefined || title !== undefined || notes !== undefined || selfCheckItems !== undefined,
+  'At least one field is required',
+);
+export type UpdateTicketInput = z.infer<typeof UpdateTicketSchema>;
+
+export const AppendTicketsResponseSchema = z.object({ tickets: z.array(TicketDetailsSchema).min(1) });
+export type AppendTicketsResponse = z.infer<typeof AppendTicketsResponseSchema>;
+
+export const UpdateTicketResponseSchema = z.object({ ticket: TicketDetailsSchema });
+export type UpdateTicketResponse = z.infer<typeof UpdateTicketResponseSchema>;
+
 export const ExamDetailsResponseSchema = z.object({
   exam: ExamDtoSchema,
   tickets: z.array(TicketDtoSchema),
@@ -93,3 +137,28 @@ export type ExamDetailsResponse = z.infer<typeof ExamDetailsResponseSchema>;
 
 export const UpdateTicketStatusResponseSchema = z.object({ ticket: TicketDtoSchema });
 export type UpdateTicketStatusResponse = z.infer<typeof UpdateTicketStatusResponseSchema>;
+
+export const AI_USAGE_KINDS = ['notes', 'questions'] as const;
+
+const remainingToday = z.int().nonnegative();
+
+export const AiStatusResponseSchema = z.object({
+  enabled: z.boolean(),
+  provider: z.enum(['openrouter', 'mock', 'disabled']),
+  remainingToday,
+  dailyLimit: z.int().nonnegative(),
+});
+export type AiStatusResponse = z.infer<typeof AiStatusResponseSchema>;
+
+export const AiNotesRequestSchema = z.object({
+  mode: z.enum(['replace', 'append']).default('replace'),
+}).prefault({});
+export type AiNotesInput = z.input<typeof AiNotesRequestSchema>;
+
+export const AiTicketResponseSchema = UpdateTicketResponseSchema.extend({ remainingToday });
+export type AiTicketResponse = z.infer<typeof AiTicketResponseSchema>;
+
+export const AiErrorSchema = z.object({
+  code: z.enum(['AI_DISABLED', 'AI_RATE_LIMITED', 'AI_UPSTREAM_ERROR']),
+});
+export type AiError = z.infer<typeof AiErrorSchema>;

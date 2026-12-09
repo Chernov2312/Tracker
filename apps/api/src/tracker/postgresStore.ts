@@ -17,7 +17,16 @@ function toExamDto(exam: typeof exams.$inferSelect): ExamDto {
   return { ...exam, createdAt: exam.createdAt.toISOString() };
 }
 
-function toTicketDto(ticket: typeof tickets.$inferSelect): TicketDto {
+const ticketSummaryColumns = {
+  id: tickets.id,
+  examId: tickets.examId,
+  orderIndex: tickets.orderIndex,
+  title: tickets.title,
+  status: tickets.status,
+  updatedAt: tickets.updatedAt,
+};
+
+function toTicketDto(ticket: Pick<typeof tickets.$inferSelect, keyof TicketDto>): TicketDto {
   return { ...ticket, updatedAt: ticket.updatedAt.toISOString() };
 }
 
@@ -40,7 +49,7 @@ export function createPostgresTrackerStore(db: Db): TrackerStore {
     },
 
     async findExam(userId, examId) {
-      const rows = await db.select({ exam: exams, ticket: tickets }).from(exams)
+      const rows = await db.select({ exam: exams, ticket: ticketSummaryColumns }).from(exams)
         .leftJoin(tickets, eq(tickets.examId, exams.id))
         .where(and(eq(exams.id, examId), eq(exams.userId, userId)))
         .orderBy(tickets.orderIndex, tickets.id);
@@ -57,7 +66,7 @@ export function createPostgresTrackerStore(db: Db): TrackerStore {
       const ownedExams = db.select({ id: exams.id }).from(exams).where(eq(exams.userId, userId));
       const [ticket] = await db.update(tickets).set({ status, updatedAt: sql`now()` })
         .where(and(eq(tickets.id, ticketId), inArray(tickets.examId, ownedExams)))
-        .returning();
+        .returning(ticketSummaryColumns);
 
       return ticket ? toTicketDto(ticket) : null;
     },
