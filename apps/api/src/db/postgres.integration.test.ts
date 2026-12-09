@@ -93,9 +93,10 @@ describe('migrated PostgreSQL schema', () => {
       const [user] = await previousDb.insert(users).values({
         email: 'legacy@example.com', passwordHash: 'fixture-hash',
       }).returning({ id: users.id });
-      const [exam] = await previousDb.insert(exams).values({
-        userId: user!.id, title: 'Calculus', examDate: '2027-01-15',
-      }).returning({ id: exams.id });
+      const [exam] = await previousDb.execute<{ id: string }>(sql`
+        INSERT INTO exams (user_id, title, exam_date)
+        VALUES (${user!.id}, 'Calculus', '2027-01-15') RETURNING id
+      `);
       const [ticket] = await previousDb.execute<{ id: string }>(sql`
         INSERT INTO tickets (exam_id, order_index, title, status)
         VALUES (${exam!.id}, 1, 'Integrals', 'done') RETURNING id
@@ -105,6 +106,8 @@ describe('migrated PostgreSQL schema', () => {
 
       const [upgraded] = await previousDb.select().from(tickets).where(eq(tickets.id, ticket!.id));
       expect(upgraded).toMatchObject({ title: 'Integrals', status: 'done', notes: '', selfCheckItems: [] });
+      const [upgradedExam] = await previousDb.select().from(exams).where(eq(exams.id, exam!.id));
+      expect(upgradedExam).toMatchObject({ title: 'Calculus', shareToken: null });
     } finally {
       await previousDb.$client.end({ timeout: 5 });
       await rm(migrationsFolder, { recursive: true, force: true });

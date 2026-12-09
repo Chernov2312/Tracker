@@ -67,8 +67,12 @@
 | `GET /api/exams` | Bearer | `200`, `ListExamsResponseSchema` | `hack_tm3-26` |
 | `POST /api/exams` | Bearer и `CreateExamSchema` | `201`, `CreateExamResponseSchema` | `hack_tm3-26` |
 | `GET /api/exams/:id` | Bearer и UUID экзамена | `200`, `ExamDetailsResponseSchema` | `hack_tm3-18` |
-| `PATCH /api/tickets/:id` | Bearer, UUID билета и `UpdateTicketStatusSchema` | `200`, `UpdateTicketStatusResponseSchema` | `hack_tm3-18` |
+| `PATCH /api/exams/:id` | Bearer, UUID экзамена и `UpdateExamSchema` | `200`, `UpdateExamResponseSchema` | `hack_tm3-36` |
 | `DELETE /api/exams/:id` | Bearer и UUID экзамена | `204`, пустое тело | `hack_tm3-29` |
+| `POST /api/exams/:id/tickets` | Bearer, UUID экзамена и `AppendTicketsSchema` | `201`, `AppendTicketsResponseSchema` | `hack_tm3-36` |
+| `GET /api/tickets/:id` | Bearer и UUID билета | `200`, `TicketDetailsSchema` | `hack_tm3-36` |
+| `PATCH /api/tickets/:id` | Bearer, UUID билета и `UpdateTicketSchema` | `200`, `UpdateTicketStatusResponseSchema` или `UpdateTicketResponseSchema` | `hack_tm3-36` |
+| `DELETE /api/tickets/:id` | Bearer и UUID билета | `204`, пустое тело | `hack_tm3-36` |
 
 ### Список экзаменов
 
@@ -144,15 +148,27 @@
 }
 ```
 
-### Удаление экзамена
+### Редактирование экзамена и дозагрузка билетов
+
+`PATCH /api/exams/:id` принимает `title`, `examDate` или оба поля. Правила валидации те же, что при создании экзамена. В ответе `200` сервер возвращает обновлённый экзамен с `shareToken` и `isShared`.
+
+`POST /api/exams/:id/tickets` принимает `{ "rawTicketsText": "…" }`. Сервер использует тот же парсер, что и при создании экзамена. Нумерация начинается с текущего максимума плюс один. Новые билеты получают `not_started`, `notes: ""` и `selfCheckItems: []`. Ответ `201` содержит `{ "tickets": [...] }` в порядке добавления. Пустой результат разбора возвращает `400 INVALID_INPUT`.
+
+Оба маршрута принимают `application/json` с телом до 16 КиБ.
+
+### Удаление экзамена и билета
 
 `DELETE /api/exams/:id` удаляет экзамен и все его билеты. При успехе сервер возвращает `204 No Content`. Повторный запрос после удаления возвращает `404 NOT_FOUND`.
 
-Без действующей сессии сервер возвращает `401 UNAUTHORIZED`. Для неверного UUID возвращает `400 INVALID_INPUT`, для чужого экзамена — `403 FORBIDDEN`.
+`DELETE /api/tickets/:id` удаляет один билет и перенумеровывает оставшиеся билеты экзамена с единицы в той же транзакции. При успехе сервер возвращает `204 No Content`.
 
-### Изменение статуса билета
+### Чтение и редактирование билета
 
-`PATCH /api/tickets/:id` принимает JSON с полем `status`. Допустимые значения — `not_started`, `in_progress`, `repeat`, `done`.
+`GET /api/tickets/:id` возвращает полную карточку билета, включая `notes` и `selfCheckItems`.
+
+`PATCH /api/tickets/:id` принимает одно или несколько полей из `status`, `title`, `notes` и `selfCheckItems`. Статус принимает `not_started`, `in_progress`, `repeat` или `done`. Заметки хранят до 20 000 символов Markdown. В билете может быть до 30 пунктов самопроверки, каждый с UUID, вопросом длиной 1–500 и ответом длиной до 2 000 символов. Пустая строка очищает заметки, пустой массив очищает пункты самопроверки.
+
+При редактировании контента ответ `200` содержит полную карточку в поле `ticket`. При передаче только статуса сервер возвращает краткий билет в форме Спринта 1.
 
 Пример тела запроса.
 
@@ -181,6 +197,6 @@
 
 Для получения пересчитанного прогресса клиент повторяет `GET /api/exams/:id`.
 
-Неверный `Content-Type`, некорректный JSON и недопустимый статус возвращают `400 INVALID_INPUT`. Тело больше 16 КиБ возвращает `413 INVALID_INPUT`.
+Неверный `Content-Type`, некорректный JSON и недопустимые поля возвращают `400 INVALID_INPUT`. При обновлении только статуса лимит тела составляет 16 КиБ. При редактировании контента лимит составляет 1 МиБ. Превышение лимита возвращает `413 INVALID_INPUT`.
 
 Общее правило для новых обработчиков. Используем `200` для чтения и изменения с результатом, `201` при создании ресурса, `204` при успешном удалении или действии без тела, `400` для невалидного запроса, `401` для отсутствующих или недействительных учётных данных, `403` при запрете доступа, `404` для отсутствующего ресурса, `409` при конфликте состояния и `413` при превышении лимита тела. [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes)
