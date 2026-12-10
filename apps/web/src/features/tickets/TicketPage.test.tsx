@@ -1,7 +1,7 @@
 import type { TicketDetails } from '@tracker/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { isTicketDetails, parseUpdatedTicketPayload } from '../exams/examsApi.js';
+import { isTicketDetails, mapAiErrorMessage, parseUpdatedTicketPayload } from '../exams/examsApi.js';
 import { isEditableTarget, resolveTicketHotkey } from './ticketHotkeys.js';
 import { TicketPage } from './TicketPage.js';
 
@@ -90,5 +90,56 @@ describe('TicketPage', () => {
 
     const fullDetails = parseUpdatedTicketPayload({ ticket: sampleTicket });
     expect(isTicketDetails(fullDetails)).toBe(true);
+  });
+
+  it('renders AI controls with remaining quota and handles disabled AI state gracefully', () => {
+    const enabledHtml = renderToStaticMarkup(
+      <TicketPage
+        ticket={sampleTicket}
+        totalTickets={12}
+        hasPrev={true}
+        hasNext={true}
+        aiStatus={{ enabled: true, provider: 'mock', remainingToday: 14, dailyLimit: 20 }}
+        onBack={() => {}}
+        onPrev={() => {}}
+        onNext={() => {}}
+        onUpdateTicket={async () => {}}
+        onMarkDoneAndNext={async () => {}}
+        onDeleteTicket={() => {}}
+        onGenerateAiNotes={() => {}}
+        onGenerateAiQuestions={() => {}}
+      />,
+    );
+
+    expect(enabledHtml).toContain('Сгенерировать шпаргалку');
+    expect(enabledHtml).toContain('Сгенерировать вопросы');
+    expect(enabledHtml).toContain('Осталось сегодня: 14/20');
+    expect(enabledHtml).toContain('Редактировать название билета');
+    expect(enabledHtml).toContain('Удалить билет #04');
+
+    const disabledHtml = renderToStaticMarkup(
+      <TicketPage
+        ticket={sampleTicket}
+        totalTickets={12}
+        hasPrev={true}
+        hasNext={true}
+        aiStatus={{ enabled: false, provider: 'disabled', remainingToday: 0, dailyLimit: 20 }}
+        onBack={() => {}}
+        onPrev={() => {}}
+        onNext={() => {}}
+        onUpdateTicket={async () => {}}
+        onMarkDoneAndNext={async () => {}}
+        onGenerateAiNotes={() => {}}
+        onGenerateAiQuestions={() => {}}
+      />,
+    );
+
+    expect(disabledHtml).toContain('AI-помощник сейчас отключён на сервере');
+  });
+
+  it('maps AI error statuses to user-friendly messages', () => {
+    expect(mapAiErrorMessage(503, 'AI_DISABLED')).toContain('отключён');
+    expect(mapAiErrorMessage(429, 'AI_RATE_LIMITED')).toContain('лимит');
+    expect(mapAiErrorMessage(502, 'AI_UPSTREAM_ERROR')).toContain('временно не отвечает');
   });
 });

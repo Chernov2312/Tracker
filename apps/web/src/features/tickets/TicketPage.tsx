@@ -1,4 +1,5 @@
 import {
+  type AiStatusResponse,
   MAX_TICKET_NOTES_LENGTH,
   type SelfCheckItem,
   type TicketDetails,
@@ -6,6 +7,7 @@ import {
   type UpdateTicketInput,
 } from '@tracker/shared';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
@@ -16,8 +18,11 @@ import {
   Loader2,
   Pencil,
   Save,
+  Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { TICKET_STATUS_LIST } from '../exams/ticketStatusConfig.js';
 import { MarkdownPreview } from './MarkdownPreview.js';
 import { SelfCheckSection } from './SelfCheckSection.js';
@@ -30,11 +35,19 @@ interface TicketPageProps {
   hasNext: boolean;
   isSaving?: boolean;
   saveError?: string | null;
+  aiStatus?: AiStatusResponse | null;
+  aiStatusError?: string | null;
+  aiError?: string | null;
+  isGeneratingNotes?: boolean;
+  isGeneratingQuestions?: boolean;
   onBack: () => void;
   onPrev: () => void;
   onNext: () => void;
   onUpdateTicket: (input: UpdateTicketInput) => Promise<unknown>;
   onMarkDoneAndNext: (input: UpdateTicketInput | null) => Promise<void>;
+  onDeleteTicket?: () => void;
+  onGenerateAiNotes?: () => void;
+  onGenerateAiQuestions?: () => void;
 }
 
 function formatTicketNumber(orderIndex: number): string {
@@ -48,22 +61,48 @@ export function TicketPage({
   hasNext,
   isSaving = false,
   saveError = null,
+  aiStatus = null,
+  aiStatusError = null,
+  aiError = null,
+  isGeneratingNotes = false,
+  isGeneratingQuestions = false,
   onBack,
   onPrev,
   onNext,
   onUpdateTicket,
   onMarkDoneAndNext,
+  onDeleteTicket,
+  onGenerateAiNotes,
+  onGenerateAiQuestions,
 }: TicketPageProps) {
   const [notesMode, setNotesMode] = useState<'preview' | 'edit'>(() =>
     ticket.notes.trim() ? 'preview' : 'edit',
   );
   const [notesDraft, setNotesDraft] = useState(ticket.notes);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(ticket.title);
+  const [titleError, setTitleError] = useState<string | null>(null);
 
   useEffect(() => {
     setNotesDraft(ticket.notes);
   }, [ticket.notes]);
 
+  useEffect(() => {
+    setTitleDraft(ticket.title);
+  }, [ticket.title]);
+
   const notesDirty = notesDraft !== ticket.notes;
+  const isBusy = isSaving || isGeneratingNotes || isGeneratingQuestions;
+
+  const aiDisabledReason = aiStatusError
+    ? 'AI-статус недоступен'
+    : !aiStatus
+      ? 'Проверяем доступность AI…'
+      : !aiStatus.enabled
+        ? 'AI-помощник отключён на сервере'
+        : aiStatus.remainingToday <= 0
+          ? `Дневной лимит AI-запросов исчерпан (0/${aiStatus.dailyLimit})`
+          : null;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -132,6 +171,28 @@ export function TicketPage({
     void onMarkDoneAndNext(hasChanges ? payload : null).catch(() => {});
   }
 
+  async function handleTitleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = titleDraft.trim();
+    if (!trimmed) {
+      setTitleError('Название билета не может быть пустым.');
+      return;
+    }
+    if (trimmed === ticket.title) {
+      setEditingTitle(false);
+      setTitleError(null);
+      return;
+    }
+
+    try {
+      await onUpdateTicket({ title: trimmed });
+      setEditingTitle(false);
+      setTitleError(null);
+    } catch {
+      // Keep title draft open so user does not lose input on error.
+    }
+  }
+
   return (
     <div className="animate-enter space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -170,13 +231,93 @@ export function TicketPage({
               <ChevronRight aria-hidden="true" className="size-3.5" />
             </button>
           </div>
+          {onDeleteTicket && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onDeleteTicket}
+              aria-label={`Удалить билет ${formatTicketNumber(ticket.orderIndex)}`}
+              title="Удалить билет"
+              className="spring-btn inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-fg-secondary hover:border-danger-bd hover:bg-danger-bg hover:text-danger-fg disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+            >
+              <Trash2 aria-hidden="true" className="size-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
       <div className="space-y-4">
-        <h1 className="text-balance text-2xl font-bold tracking-tight leading-snug text-fg">
-          {ticket.title}
-        </h1>
+        {editingTitle ? (
+          <form onSubmit={handleTitleSubmit} className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                aria-label="Название билета"
+                type="text"
+                value={titleDraft}
+                onChange={(event) => {
+                  setTitleDraft(event.target.value);
+                  if (titleError) setTitleError(null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    setTitleDraft(ticket.title);
+                    setTitleError(null);
+                    setEditingTitle(false);
+                  }
+                }}
+                className="min-w-0 flex-1 rounded-lg border border-border bg-surface-elevated px-3 py-2 text-lg font-bold tracking-tight text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              />
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="spring-btn inline-flex items-center gap-1 rounded-lg bg-cta px-3 py-2 text-xs font-medium text-cta-fg hover:bg-cta-hover disabled:opacity-60"
+              >
+                <Check aria-hidden="true" className="size-3.5" />
+                Сохранить
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => {
+                  setTitleDraft(ticket.title);
+                  setTitleError(null);
+                  setEditingTitle(false);
+                }}
+                className="spring-btn inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg"
+              >
+                <X aria-hidden="true" className="size-3.5" />
+                Отмена
+              </button>
+            </div>
+            {titleError && (
+              <p role="alert" className="text-xs text-danger-fg">
+                {titleError}
+              </p>
+            )}
+          </form>
+        ) : (
+          <div className="flex items-start justify-between gap-3">
+            <h1 className="text-balance text-2xl font-bold tracking-tight leading-snug text-fg">
+              {ticket.title}
+            </h1>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setTitleDraft(ticket.title);
+                setTitleError(null);
+                setEditingTitle(true);
+              }}
+              aria-label="Редактировать название билета"
+              title="Редактировать название"
+              className="spring-btn mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+            >
+              <Pencil aria-hidden="true" className="size-3.5" />
+              <span className="hidden sm:inline">Изменить</span>
+            </button>
+          </div>
+        )}
 
         <div role="group" aria-label="Статус билета" className="flex flex-wrap items-center gap-2">
           {TICKET_STATUS_LIST.map((item, idx) => {
@@ -209,9 +350,42 @@ export function TicketPage({
       {saveError && (
         <div
           role="alert"
-          className="rounded-lg border border-danger-bd bg-danger-bg px-3 py-2 text-xs text-danger-fg"
+          className="flex items-start gap-2 rounded-lg border border-danger-bd bg-danger-bg px-3 py-2 text-xs text-danger-fg"
         >
-          {saveError}
+          <AlertCircle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
+
+      {aiError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-[var(--st-rep-bd)] bg-[var(--st-rep-bg)] px-3 py-2 text-xs text-[var(--st-rep-fg)]"
+        >
+          <Sparkles aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>{aiError}</span>
+        </div>
+      )}
+
+      {(onGenerateAiNotes || onGenerateAiQuestions) && aiStatus && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-2 text-xs">
+          <div className="flex items-center gap-2 text-fg-secondary">
+            <Sparkles aria-hidden="true" className="size-3.5 text-[var(--st-rep-dot)]" />
+            {aiStatus.enabled ? (
+              aiStatus.remainingToday > 0 ? (
+                <span>AI-помощник готов к генерации шпаргалок и вопросов</span>
+              ) : (
+                <span>Дневной лимит AI-запросов исчерпан — попробуйте снова завтра</span>
+              )
+            ) : (
+              <span>AI-помощник сейчас отключён на сервере (работают ручные заметки и вопросы)</span>
+            )}
+          </div>
+          {aiStatus.enabled && (
+            <span className="font-mono text-[11px] tabular-nums text-fg-muted">
+              Осталось сегодня: {aiStatus.remainingToday}/{aiStatus.dailyLimit}
+            </span>
+          )}
         </div>
       )}
 
@@ -225,7 +399,24 @@ export function TicketPage({
             <h2>Шпаргалка / план ответа</h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onGenerateAiNotes && (
+              <button
+                type="button"
+                disabled={isBusy || Boolean(aiDisabledReason)}
+                title={aiDisabledReason ?? 'Сгенерировать структурированную шпаргалку через AI'}
+                onClick={onGenerateAiNotes}
+                className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              >
+                {isGeneratingNotes ? (
+                  <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+                ) : (
+                  <Sparkles aria-hidden="true" className="size-3.5 text-[var(--st-rep-dot)]" />
+                )}
+                <span>{isGeneratingNotes ? 'Генерируем…' : 'Сгенерировать шпаргалку'}</span>
+              </button>
+            )}
+
             <span aria-live="polite" className="text-xs text-fg-muted">
               {isSaving ? (
                 <span className="inline-flex items-center gap-1">
@@ -329,6 +520,9 @@ export function TicketPage({
         items={ticket.selfCheckItems}
         isSaving={isSaving}
         onSaveItems={handleSaveSelfCheck}
+        aiDisabledReason={aiDisabledReason}
+        isGeneratingAi={isGeneratingQuestions}
+        onGenerateAi={onGenerateAiQuestions}
       />
 
       <div className="flex items-center justify-end pt-2">

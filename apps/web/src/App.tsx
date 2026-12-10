@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  type AiStatusResponse,
   type ExamDto,
   HealthResponseSchema,
   type TicketDetails,
+  type TicketDto,
   type TicketStatus,
+  type UpdateExamInput,
   type UpdateTicketInput,
   type UserDto,
 } from '@tracker/shared';
@@ -14,19 +17,26 @@ import { LoginForm } from './features/auth/LoginForm.js';
 import { RegisterForm } from './features/auth/RegisterForm.js';
 import { CreateExamDialog } from './features/exams/CreateExamDialog.js';
 import { DeleteExamDialog } from './features/exams/DeleteExamDialog.js';
+import { EditExamDialog } from './features/exams/EditExamDialog.js';
 import { ExamTrackerPage } from './features/exams/ExamTrackerPage.js';
 import {
   deleteExam,
+  deleteTicket,
   type ExamDetailsResponse,
+  fetchAiStatus,
   fetchExamDetails,
   fetchExams,
   fetchTicketDetails,
+  generateTicketAiNotes,
+  generateTicketAiQuestions,
   isTicketDetails,
+  updateExam,
   updateTicket,
   updateTicketStatus,
 } from './features/exams/examsApi.js';
 import { ThemeToggle } from './features/theme/ThemeToggle.js';
 import { useTheme } from './features/theme/useTheme.js';
+import { DeleteTicketDialog } from './features/tickets/DeleteTicketDialog.js';
 import { TicketPage } from './features/tickets/TicketPage.js';
 
 const healthStatus = {
@@ -134,7 +144,9 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [editExamDialogOpen, setEditExamDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [ticketPendingDelete, setTicketPendingDelete] = useState<TicketDto | null>(null);
 
   const queryClient = useQueryClient();
   const { status, accessToken, user, setSession, logout } = useAuth();
@@ -183,6 +195,87 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     queryKey: ['ticket', activeTicketId, accessToken],
     enabled: status === 'authenticated' && Boolean(accessToken) && Boolean(activeTicketId),
     queryFn: ({ signal }) => fetchTicketDetails(activeTicketId!, accessToken, signal),
+  });
+
+  const aiStatusQuery = useQuery({
+    queryKey: ['ai-status', accessToken],
+    enabled: status === 'authenticated' && Boolean(accessToken),
+    retry: false,
+    queryFn: ({ signal }) => fetchAiStatus(accessToken, signal),
+  });
+
+  const updateExamMutation = useMutation({
+    mutationFn: ({ examId, input }: { examId: string; input: UpdateExamInput }) =>
+      updateExam(examId, input, accessToken),
+    onSuccess: (updatedExam) => {
+      queryClient.setQueryData<ExamDto[]>(['exams', accessToken], (previous) =>
+        previous
+          ? previous.map((item) =>
+              item.id === updatedExam.id
+                ? { ...item, title: updatedExam.title, examDate: updatedExam.examDate }
+                : item,
+            )
+          : previous,
+      );
+      queryClient.setQueryData<ExamDetailsResponse>(
+        ['exam', updatedExam.id, accessToken],
+        (previous) =>
+          previous
+            ? {
+                ...previous,
+                exam: {
+                  ...previous.exam,
+                  title: updatedExam.title,
+                  examDate: updatedExam.examDate,
+                },
+              }
+            : previous,
+      );
+      setEditExamDialogOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
+      void queryClient.invalidateQueries({ queryKey: ['exam', updatedExam.id, accessToken] });
+    },
+  });
+
+  const deleteTicketMutation = useMutation({
+    mutationFn: (ticketId: string) => deleteTicket(ticketId, accessToken),
+    onSuccess: (_data, deletedTicketId) => {
+      queryClient.removeQueries({ queryKey: ['ticket', deletedTicketId, accessToken] });
+      if (selectedTicketId === deletedTicketId) {
+        setSelectedTicketId(null);
+      }
+      setTicketPendingDelete(null);
+      void queryClient.invalidateQueries({ queryKey: ['exam', activeExamId, accessToken] });
+      void queryClient.invalidateQueries({ queryKey: ['ticket'] });
+    },
+  });
+
+  const generateAiNotesMutation = useMutation({
+    mutationFn: (ticketId: string) => generateTicketAiNotes(ticketId, accessToken, 'replace'),
+    onSuccess: ({ ticket, remainingToday }) => {
+      queryClient.setQueryData<TicketDetails>(['ticket', ticket.id, accessToken], ticket);
+      queryClient.setQueryData<AiStatusResponse>(['ai-status', accessToken], (previous) =>
+        previous ? { ...previous, remainingToday } : previous,
+      );
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
+  });
+
+  const generateAiQuestionsMutation = useMutation({
+    mutationFn: (ticketId: string) => generateTicketAiQuestions(ticketId, accessToken),
+    onSuccess: ({ ticket, remainingToday }) => {
+      queryClient.setQueryData<TicketDetails>(['ticket', ticket.id, accessToken], ticket);
+      queryClient.setQueryData<AiStatusResponse>(['ai-status', accessToken], (previous) =>
+        previous ? { ...previous, remainingToday } : previous,
+      );
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
   });
 
   const updateTicketContentMutation = useMutation({
@@ -416,6 +509,18 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             ? examTickets[activeTicketIndex + 1] ?? null
             : null;
 
+        const resetTicketMutations = () => {
+          updateTicketContentMutation.reset();
+          generateAiNotesMutation.reset();
+          generateAiQuestionsMutation.reset();
+        };
+
+        const aiError = generateAiNotesMutation.isError
+          ? generateAiNotesMutation.error.message
+          : generateAiQuestionsMutation.isError
+            ? generateAiQuestionsMutation.error.message
+            : null;
+
         pageContent = (
           <TicketPage
             key={currentTicket.id}
@@ -429,19 +534,24 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 ? updateTicketContentMutation.error.message
                 : null
             }
+            aiStatus={aiStatusQuery.data ?? null}
+            aiStatusError={aiStatusQuery.isError ? aiStatusQuery.error.message : null}
+            aiError={aiError}
+            isGeneratingNotes={generateAiNotesMutation.isPending}
+            isGeneratingQuestions={generateAiQuestionsMutation.isPending}
             onBack={() => {
-              updateTicketContentMutation.reset();
+              resetTicketMutations();
               setSelectedTicketId(null);
             }}
             onPrev={() => {
               if (prevTicket) {
-                updateTicketContentMutation.reset();
+                resetTicketMutations();
                 setSelectedTicketId(prevTicket.id);
               }
             }}
             onNext={() => {
               if (nextTicket) {
-                updateTicketContentMutation.reset();
+                resetTicketMutations();
                 setSelectedTicketId(nextTicket.id);
               }
             }}
@@ -455,8 +565,20 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   input,
                 });
               }
-              updateTicketContentMutation.reset();
+              resetTicketMutations();
               setSelectedTicketId(nextTicket ? nextTicket.id : null);
+            }}
+            onDeleteTicket={() => {
+              deleteTicketMutation.reset();
+              setTicketPendingDelete(currentTicket);
+            }}
+            onGenerateAiNotes={() => {
+              generateAiQuestionsMutation.reset();
+              generateAiNotesMutation.mutate(currentTicket.id);
+            }}
+            onGenerateAiQuestions={() => {
+              generateAiNotesMutation.reset();
+              generateAiQuestionsMutation.mutate(currentTicket.id);
             }}
           />
         );
@@ -476,11 +598,21 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           }
           onOpenTicket={(ticketId) => {
             updateTicketContentMutation.reset();
+            generateAiNotesMutation.reset();
+            generateAiQuestionsMutation.reset();
             setSelectedTicketId(ticketId);
+          }}
+          onEditExam={() => {
+            updateExamMutation.reset();
+            setEditExamDialogOpen(true);
           }}
           onDeleteExam={() => {
             deleteExamMutation.reset();
             setDeleteDialogOpen(true);
+          }}
+          onDeleteTicket={(ticket) => {
+            deleteTicketMutation.reset();
+            setTicketPendingDelete(ticket);
           }}
         />
       );
@@ -634,6 +766,35 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onConfirm={() => {
           if (activeExam) {
             deleteExamMutation.mutate(activeExam.id);
+          }
+        }}
+      />
+      <EditExamDialog
+        open={editExamDialogOpen && Boolean(activeExam)}
+        exam={examDetailsQuery.data?.exam ?? activeExam}
+        isSaving={updateExamMutation.isPending}
+        error={updateExamMutation.isError ? updateExamMutation.error.message : null}
+        onClose={() => setEditExamDialogOpen(false)}
+        onSave={(input) => {
+          if (activeExam) {
+            updateExamMutation.mutate({ examId: activeExam.id, input });
+          }
+        }}
+      />
+      <DeleteTicketDialog
+        open={Boolean(ticketPendingDelete)}
+        ticketNumber={
+          ticketPendingDelete
+            ? `#${String(ticketPendingDelete.orderIndex).padStart(2, '0')}`
+            : ''
+        }
+        ticketTitle={ticketPendingDelete?.title ?? ''}
+        isDeleting={deleteTicketMutation.isPending}
+        error={deleteTicketMutation.isError ? deleteTicketMutation.error.message : null}
+        onClose={() => setTicketPendingDelete(null)}
+        onConfirm={() => {
+          if (ticketPendingDelete) {
+            deleteTicketMutation.mutate(ticketPendingDelete.id);
           }
         }}
       />
