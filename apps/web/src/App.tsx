@@ -251,7 +251,8 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   });
 
   const generateAiNotesMutation = useMutation({
-    mutationFn: (ticketId: string) => generateTicketAiNotes(ticketId, accessToken, 'replace'),
+    mutationFn: ({ ticketId, mode }: { ticketId: string; mode: 'replace' | 'append' }) =>
+      generateTicketAiNotes(ticketId, accessToken, mode),
     onSuccess: ({ ticket, remainingToday }) => {
       queryClient.setQueryData<TicketDetails>(['ticket', ticket.id, accessToken], ticket);
       queryClient.setQueryData<AiStatusResponse>(['ai-status', accessToken], (previous) =>
@@ -537,8 +538,20 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             aiStatus={aiStatusQuery.data ?? null}
             aiStatusError={aiStatusQuery.isError ? aiStatusQuery.error.message : null}
             aiError={aiError}
-            isGeneratingNotes={generateAiNotesMutation.isPending}
-            isGeneratingQuestions={generateAiQuestionsMutation.isPending}
+            isGeneratingNotes={
+              generateAiNotesMutation.isPending &&
+              generateAiNotesMutation.variables?.ticketId === currentTicket.id
+            }
+            isGeneratingQuestions={
+              generateAiQuestionsMutation.isPending &&
+              generateAiQuestionsMutation.variables === currentTicket.id
+            }
+            hotkeysDisabled={
+              Boolean(ticketPendingDelete) ||
+              createDialogOpen ||
+              editExamDialogOpen ||
+              deleteDialogOpen
+            }
             onBack={() => {
               resetTicketMutations();
               setSelectedTicketId(null);
@@ -572,9 +585,9 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               deleteTicketMutation.reset();
               setTicketPendingDelete(currentTicket);
             }}
-            onGenerateAiNotes={() => {
+            onGenerateAiNotes={(mode) => {
               generateAiQuestionsMutation.reset();
-              generateAiNotesMutation.mutate(currentTicket.id);
+              generateAiNotesMutation.mutate({ ticketId: currentTicket.id, mode });
             }}
             onGenerateAiQuestions={() => {
               generateAiNotesMutation.reset();

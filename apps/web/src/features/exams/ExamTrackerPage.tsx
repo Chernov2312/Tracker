@@ -328,7 +328,7 @@ export function ExamTrackerPage({
                     }}
                     aria-label={`Удалить билет ${formatTicketNumber(ticket.orderIndex)}`}
                     title="Удалить билет"
-                    className="rounded-md p-1 text-fg-muted opacity-0 transition-opacity hover:bg-danger-bg hover:text-danger-fg focus-visible:opacity-100 group-hover:opacity-100"
+                    className="rounded-md p-1 text-fg-muted transition-opacity hover:bg-danger-bg hover:text-danger-fg focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                   >
                     <Trash2 aria-hidden="true" className="size-3.5" />
                   </button>

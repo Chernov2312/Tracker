@@ -111,11 +111,28 @@ describe('TicketPage', () => {
       />,
     );
 
-    expect(enabledHtml).toContain('Сгенерировать шпаргалку');
+    expect(enabledHtml).toContain('Дополнить AI');
     expect(enabledHtml).toContain('Сгенерировать вопросы');
     expect(enabledHtml).toContain('Осталось сегодня: 14/20');
     expect(enabledHtml).toContain('Редактировать название билета');
     expect(enabledHtml).toContain('Удалить билет #04');
+
+    const emptyNotesHtml = renderToStaticMarkup(
+      <TicketPage
+        ticket={{ ...sampleTicket, notes: '' }}
+        totalTickets={12}
+        hasPrev={true}
+        hasNext={true}
+        aiStatus={{ enabled: true, provider: 'mock', remainingToday: 14, dailyLimit: 20 }}
+        onBack={() => {}}
+        onPrev={() => {}}
+        onNext={() => {}}
+        onUpdateTicket={async () => {}}
+        onMarkDoneAndNext={async () => {}}
+        onGenerateAiNotes={() => {}}
+      />,
+    );
+    expect(emptyNotesHtml).toContain('Сгенерировать шпаргалку');
 
     const disabledHtml = renderToStaticMarkup(
       <TicketPage

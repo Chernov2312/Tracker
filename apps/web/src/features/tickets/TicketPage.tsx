@@ -40,13 +40,14 @@ interface TicketPageProps {
   aiError?: string | null;
   isGeneratingNotes?: boolean;
   isGeneratingQuestions?: boolean;
+  hotkeysDisabled?: boolean;
   onBack: () => void;
   onPrev: () => void;
   onNext: () => void;
   onUpdateTicket: (input: UpdateTicketInput) => Promise<unknown>;
   onMarkDoneAndNext: (input: UpdateTicketInput | null) => Promise<void>;
   onDeleteTicket?: () => void;
-  onGenerateAiNotes?: () => void;
+  onGenerateAiNotes?: (mode: 'replace' | 'append') => void;
   onGenerateAiQuestions?: () => void;
 }
 
@@ -66,6 +67,7 @@ export function TicketPage({
   aiError = null,
   isGeneratingNotes = false,
   isGeneratingQuestions = false,
+  hotkeysDisabled = false,
   onBack,
   onPrev,
   onNext,
@@ -106,8 +108,12 @@ export function TicketPage({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (hotkeysDisabled || (typeof document !== 'undefined' && document.querySelector('[role="dialog"]'))) {
+        return;
+      }
+
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        if (notesDirty && !isSaving) {
+        if (notesDirty && !isBusy) {
           event.preventDefault();
           void onUpdateTicket({ notes: notesDraft }).catch(() => {});
         }
@@ -122,31 +128,31 @@ export function TicketPage({
       event.preventDefault();
       if (action.type === 'back') {
         onBack();
-      } else if (action.type === 'status' && action.status !== ticket.status && !isSaving) {
+      } else if (action.type === 'status' && action.status !== ticket.status && !isBusy) {
         void onUpdateTicket({ status: action.status }).catch(() => {});
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [notesDirty, notesDraft, isSaving, onBack, onUpdateTicket, ticket.status]);
+  }, [hotkeysDisabled, notesDirty, notesDraft, isBusy, onBack, onUpdateTicket, ticket.status]);
 
   function handleSaveNotes() {
-    if (!notesDirty || isSaving) {
+    if (!notesDirty || isBusy) {
       return;
     }
     void onUpdateTicket({ notes: notesDraft }).catch(() => {});
   }
 
   function handleSwitchMode(nextMode: 'preview' | 'edit') {
-    if (nextMode === 'preview' && notesDirty && !isSaving) {
+    if (nextMode === 'preview' && notesDirty && !isBusy) {
       void onUpdateTicket({ notes: notesDraft }).catch(() => {});
     }
     setNotesMode(nextMode);
   }
 
   function handleStatusSelect(nextStatus: TicketStatus) {
-    if (nextStatus === ticket.status || isSaving) {
+    if (nextStatus === ticket.status || isBusy) {
       return;
     }
     void onUpdateTicket({ status: nextStatus }).catch(() => {});
@@ -156,8 +162,23 @@ export function TicketPage({
     return onUpdateTicket({ selfCheckItems: nextItems });
   }
 
+  async function handleGenerateAiNotesClick() {
+    if (!onGenerateAiNotes || isBusy || aiDisabledReason) {
+      return;
+    }
+    const hasExistingNotes = notesDraft.trim().length > 0;
+    if (notesDirty) {
+      try {
+        await onUpdateTicket({ notes: notesDraft });
+      } catch {
+        return;
+      }
+    }
+    onGenerateAiNotes(hasExistingNotes ? 'append' : 'replace');
+  }
+
   function handleMarkDoneAndNextClick() {
-    if (isSaving) {
+    if (isBusy) {
       return;
     }
     const payload: UpdateTicketInput = {};
@@ -326,7 +347,7 @@ export function TicketPage({
               <button
                 key={item.value}
                 type="button"
-                disabled={isSaving}
+                disabled={isBusy}
                 aria-pressed={active}
                 onClick={() => handleStatusSelect(item.value)}
                 className={`spring-btn inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
@@ -404,8 +425,13 @@ export function TicketPage({
               <button
                 type="button"
                 disabled={isBusy || Boolean(aiDisabledReason)}
-                title={aiDisabledReason ?? 'Сгенерировать структурированную шпаргалку через AI'}
-                onClick={onGenerateAiNotes}
+                title={
+                  aiDisabledReason ??
+                  (notesDraft.trim()
+                    ? 'Дополнить текущую шпаргалку через AI без перезаписи'
+                    : 'Сгенерировать структурированную шпаргалку через AI')
+                }
+                onClick={() => void handleGenerateAiNotesClick()}
                 className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
               >
                 {isGeneratingNotes ? (
@@ -413,7 +439,13 @@ export function TicketPage({
                 ) : (
                   <Sparkles aria-hidden="true" className="size-3.5 text-[var(--st-rep-dot)]" />
                 )}
-                <span>{isGeneratingNotes ? 'Генерируем…' : 'Сгенерировать шпаргалку'}</span>
+                <span>
+                  {isGeneratingNotes
+                    ? 'Генерируем…'
+                    : notesDraft.trim()
+                      ? 'Дополнить AI'
+                      : 'Сгенерировать шпаргалку'}
+                </span>
               </button>
             )}
 
@@ -490,7 +522,7 @@ export function TicketPage({
               </span>
               <button
                 type="button"
-                disabled={!notesDirty || isSaving}
+                disabled={!notesDirty || isBusy}
                 onClick={handleSaveNotes}
                 className="spring-btn inline-flex items-center gap-1.5 rounded-md bg-cta px-3 py-1.5 text-xs font-medium text-cta-fg hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
               >
@@ -518,7 +550,7 @@ export function TicketPage({
 
       <SelfCheckSection
         items={ticket.selfCheckItems}
-        isSaving={isSaving}
+        isSaving={isBusy}
         onSaveItems={handleSaveSelfCheck}
         aiDisabledReason={aiDisabledReason}
         isGeneratingAi={isGeneratingQuestions}
@@ -528,7 +560,7 @@ export function TicketPage({
       <div className="flex items-center justify-end pt-2">
         <button
           type="button"
-          disabled={isSaving}
+          disabled={isBusy}
           onClick={handleMarkDoneAndNextClick}
           className="spring-btn inline-flex items-center gap-2 rounded-lg bg-cta px-4 py-2.5 text-sm font-medium text-cta-fg hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
         >

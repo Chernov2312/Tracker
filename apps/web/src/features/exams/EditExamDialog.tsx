@@ -31,7 +31,10 @@ export function EditExamDialog({
       setExamDate(exam.examDate);
       setValidationError(null);
     }
-  }, [open, exam]);
+    // Intentionally sync only when dialog opens or switches to another exam,
+    // so background refetches do not wipe unsaved edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, exam?.id]);
 
   useEffect(() => {
     if (!open) {
