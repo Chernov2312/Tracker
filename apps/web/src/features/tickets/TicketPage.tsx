@@ -33,8 +33,8 @@ interface TicketPageProps {
   onBack: () => void;
   onPrev: () => void;
   onNext: () => void;
-  onUpdateTicket: (input: UpdateTicketInput) => void;
-  onMarkDoneAndNext: () => void;
+  onUpdateTicket: (input: UpdateTicketInput) => Promise<unknown>;
+  onMarkDoneAndNext: (input: UpdateTicketInput | null) => Promise<void>;
 }
 
 function formatTicketNumber(orderIndex: number): string {
@@ -61,8 +61,7 @@ export function TicketPage({
 
   useEffect(() => {
     setNotesDraft(ticket.notes);
-    setNotesMode(ticket.notes.trim() ? 'preview' : 'edit');
-  }, [ticket.id, ticket.notes]);
+  }, [ticket.notes]);
 
   const notesDirty = notesDraft !== ticket.notes;
 
@@ -71,7 +70,7 @@ export function TicketPage({
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         if (notesDirty && !isSaving) {
           event.preventDefault();
-          onUpdateTicket({ notes: notesDraft });
+          void onUpdateTicket({ notes: notesDraft }).catch(() => {});
         }
         return;
       }
@@ -85,7 +84,7 @@ export function TicketPage({
       if (action.type === 'back') {
         onBack();
       } else if (action.type === 'status' && action.status !== ticket.status && !isSaving) {
-        onUpdateTicket({ status: action.status });
+        void onUpdateTicket({ status: action.status }).catch(() => {});
       }
     };
 
@@ -97,12 +96,12 @@ export function TicketPage({
     if (!notesDirty || isSaving) {
       return;
     }
-    onUpdateTicket({ notes: notesDraft });
+    void onUpdateTicket({ notes: notesDraft }).catch(() => {});
   }
 
   function handleSwitchMode(nextMode: 'preview' | 'edit') {
     if (nextMode === 'preview' && notesDirty && !isSaving) {
-      onUpdateTicket({ notes: notesDraft });
+      void onUpdateTicket({ notes: notesDraft }).catch(() => {});
     }
     setNotesMode(nextMode);
   }
@@ -111,11 +110,26 @@ export function TicketPage({
     if (nextStatus === ticket.status || isSaving) {
       return;
     }
-    onUpdateTicket({ status: nextStatus });
+    void onUpdateTicket({ status: nextStatus }).catch(() => {});
   }
 
   function handleSaveSelfCheck(nextItems: SelfCheckItem[]) {
-    onUpdateTicket({ selfCheckItems: nextItems });
+    return onUpdateTicket({ selfCheckItems: nextItems });
+  }
+
+  function handleMarkDoneAndNextClick() {
+    if (isSaving) {
+      return;
+    }
+    const payload: UpdateTicketInput = {};
+    if (ticket.status !== 'done') {
+      payload.status = 'done';
+    }
+    if (notesDirty) {
+      payload.notes = notesDraft;
+    }
+    const hasChanges = Object.keys(payload).length > 0;
+    void onMarkDoneAndNext(hasChanges ? payload : null).catch(() => {});
   }
 
   return (
@@ -212,7 +226,7 @@ export function TicketPage({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs text-fg-muted">
+            <span aria-live="polite" className="text-xs text-fg-muted">
               {isSaving ? (
                 <span className="inline-flex items-center gap-1">
                   <Loader2 aria-hidden="true" className="size-3 animate-spin" />
@@ -321,7 +335,7 @@ export function TicketPage({
         <button
           type="button"
           disabled={isSaving}
-          onClick={onMarkDoneAndNext}
+          onClick={handleMarkDoneAndNextClick}
           className="spring-btn inline-flex items-center gap-2 rounded-lg bg-cta px-4 py-2.5 text-sm font-medium text-cta-fg hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
         >
           <span>

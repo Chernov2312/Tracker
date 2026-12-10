@@ -15,7 +15,7 @@ import { type FormEvent, useState } from 'react';
 interface SelfCheckSectionProps {
   items: SelfCheckItem[];
   isSaving: boolean;
-  onSaveItems: (nextItems: SelfCheckItem[]) => void;
+  onSaveItems: (nextItems: SelfCheckItem[]) => Promise<unknown>;
 }
 
 function createItemId(): string {
@@ -43,7 +43,7 @@ export function SelfCheckSection({ items, isSaving, onSaveItems }: SelfCheckSect
     setOpenIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
-  function handleAddSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleAddSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedQuestion = newQuestion.trim();
     if (!trimmedQuestion) {
@@ -65,11 +65,15 @@ export function SelfCheckSection({ items, isSaving, onSaveItems }: SelfCheckSect
       answer: newAnswer.trim(),
     };
 
-    onSaveItems([...items, nextItem]);
-    setNewQuestion('');
-    setNewAnswer('');
-    setAddError(null);
-    setAdding(false);
+    try {
+      await onSaveItems([...items, nextItem]);
+      setNewQuestion('');
+      setNewAnswer('');
+      setAddError(null);
+      setAdding(false);
+    } catch {
+      // Keep user input intact; error banner is shown by TicketPage.
+    }
   }
 
   function startEdit(item: SelfCheckItem) {
@@ -80,7 +84,7 @@ export function SelfCheckSection({ items, isSaving, onSaveItems }: SelfCheckSect
     setAdding(false);
   }
 
-  function handleEditSubmit(event: FormEvent<HTMLFormElement>, id: string) {
+  async function handleEditSubmit(event: FormEvent<HTMLFormElement>, id: string) {
     event.preventDefault();
     const trimmedQuestion = editQuestion.trim();
     if (!trimmedQuestion) {
@@ -101,15 +105,23 @@ export function SelfCheckSection({ items, isSaving, onSaveItems }: SelfCheckSect
         ? { ...item, question: trimmedQuestion, answer: editAnswer.trim() }
         : item,
     );
-    onSaveItems(nextItems);
-    setEditingId(null);
-    setEditError(null);
+    try {
+      await onSaveItems(nextItems);
+      setEditingId(null);
+      setEditError(null);
+    } catch {
+      // Keep edit form intact; error banner is shown by TicketPage.
+    }
   }
 
-  function handleDelete(id: string) {
-    onSaveItems(items.filter((item) => item.id !== id));
-    if (editingId === id) {
-      setEditingId(null);
+  async function handleDelete(id: string) {
+    try {
+      await onSaveItems(items.filter((item) => item.id !== id));
+      if (editingId === id) {
+        setEditingId(null);
+      }
+    } catch {
+      // Error banner is shown by TicketPage.
     }
   }
 

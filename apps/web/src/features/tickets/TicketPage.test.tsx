@@ -1,6 +1,7 @@
 import type { TicketDetails } from '@tracker/shared';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { isTicketDetails, parseUpdatedTicketPayload } from '../exams/examsApi.js';
 import { isEditableTarget, resolveTicketHotkey } from './ticketHotkeys.js';
 import { TicketPage } from './TicketPage.js';
 
@@ -58,8 +59,8 @@ describe('TicketPage', () => {
         onBack={() => {}}
         onPrev={() => {}}
         onNext={() => {}}
-        onUpdateTicket={() => {}}
-        onMarkDoneAndNext={() => {}}
+        onUpdateTicket={async () => {}}
+        onMarkDoneAndNext={async () => {}}
       />,
     );
 
@@ -71,5 +72,23 @@ describe('TicketPage', () => {
     expect(html).toContain('Самопроверка');
     expect(html).toContain('Что такое фундаментальная последовательность?');
     expect(html).toContain('Отметить «Готов» и далее');
+  });
+
+  it('accepts both TicketDto (status-only PATCH) and full TicketDetails responses', () => {
+    const statusOnly = parseUpdatedTicketPayload({
+      ticket: {
+        id: sampleTicket.id,
+        examId: sampleTicket.examId,
+        orderIndex: sampleTicket.orderIndex,
+        title: sampleTicket.title,
+        status: 'done',
+        updatedAt: sampleTicket.updatedAt,
+      },
+    });
+    expect(statusOnly.status).toBe('done');
+    expect(isTicketDetails(statusOnly)).toBe(false);
+
+    const fullDetails = parseUpdatedTicketPayload({ ticket: sampleTicket });
+    expect(isTicketDetails(fullDetails)).toBe(true);
   });
 });

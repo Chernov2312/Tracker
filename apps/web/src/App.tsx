@@ -21,6 +21,7 @@ import {
   fetchExamDetails,
   fetchExams,
   fetchTicketDetails,
+  isTicketDetails,
   updateTicket,
   updateTicketStatus,
 } from './features/exams/examsApi.js';
@@ -190,7 +191,18 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     onSuccess: (updatedTicket) => {
       queryClient.setQueryData<TicketDetails>(
         ['ticket', updatedTicket.id, accessToken],
-        updatedTicket,
+        (previous) => {
+          if (isTicketDetails(updatedTicket)) {
+            return updatedTicket;
+          }
+          if (!previous) {
+            return previous;
+          }
+          return {
+            ...previous,
+            ...updatedTicket,
+          };
+        },
       );
       if (activeExamId) {
         queryClient.setQueryData<ExamDetailsResponse>(
@@ -406,6 +418,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
 
         pageContent = (
           <TicketPage
+            key={currentTicket.id}
             ticket={currentTicket}
             totalTickets={examTickets.length}
             hasPrev={Boolean(prevTicket)}
@@ -433,15 +446,16 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               }
             }}
             onUpdateTicket={(input) =>
-              updateTicketContentMutation.mutate({ ticketId: currentTicket.id, input })
+              updateTicketContentMutation.mutateAsync({ ticketId: currentTicket.id, input })
             }
-            onMarkDoneAndNext={() => {
-              if (currentTicket.status !== 'done') {
-                updateTicketContentMutation.mutate({
+            onMarkDoneAndNext={async (input) => {
+              if (input) {
+                await updateTicketContentMutation.mutateAsync({
                   ticketId: currentTicket.id,
-                  input: { status: 'done' },
+                  input,
                 });
               }
+              updateTicketContentMutation.reset();
               setSelectedTicketId(nextTicket ? nextTicket.id : null);
             }}
           />
@@ -517,6 +531,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               href="/"
               onClick={(event) => {
                 event.preventDefault();
+                updateTicketContentMutation.reset();
                 setSelectedTicketId(null);
                 navigate(status === 'authenticated' ? '/' : '/login');
               }}
@@ -533,7 +548,10 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 {activeTicketSummary ? (
                   <button
                     type="button"
-                    onClick={() => setSelectedTicketId(null)}
+                    onClick={() => {
+                      updateTicketContentMutation.reset();
+                      setSelectedTicketId(null);
+                    }}
                     className="truncate text-fg-secondary hover:text-fg hover:underline"
                   >
                     {activeExam.title}

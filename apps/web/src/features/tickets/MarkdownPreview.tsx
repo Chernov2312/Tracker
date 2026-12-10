@@ -1,13 +1,32 @@
 import { Fragment, type ReactNode } from 'react';
 
 type MarkdownBlock =
-  | { type: 'heading'; level: 1 | 2 | 3; text: string }
+  | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }
   | { type: 'code'; language: string; code: string }
   | { type: 'blockquote'; lines: string[] }
   | { type: 'ul'; items: string[] }
   | { type: 'ol'; items: string[] }
   | { type: 'hr' }
   | { type: 'paragraph'; lines: string[] };
+
+const FENCE_OPEN_RE = /^```([^\n]*)$/;
+const FENCE_CLOSE_RE = /^```\s*$/;
+const HEADING_RE = /^(#{1,6})\s+(.+)$/;
+const HR_RE = /^(\*{3,}|-{3,}|_{3,})\s*$/;
+const BLOCKQUOTE_RE = /^>\s?/;
+const UL_RE = /^\s*[-*+]\s+/;
+const OL_RE = /^\s*\d+\.\s+/;
+
+function isBlockStart(line: string): boolean {
+  return (
+    FENCE_OPEN_RE.test(line) ||
+    HEADING_RE.test(line) ||
+    HR_RE.test(line.trim()) ||
+    BLOCKQUOTE_RE.test(line) ||
+    UL_RE.test(line) ||
+    OL_RE.test(line)
+  );
+}
 
 export function parseMarkdownBlocks(source: string): MarkdownBlock[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
@@ -22,12 +41,12 @@ export function parseMarkdownBlocks(source: string): MarkdownBlock[] {
       continue;
     }
 
-    const fenceMatch = line.match(/^```([\w-]*)\s*$/);
+    const fenceMatch = line.match(FENCE_OPEN_RE);
     if (fenceMatch) {
-      const language = fenceMatch[1] ?? '';
+      const language = (fenceMatch[1] ?? '').trim();
       const codeLines: string[] = [];
       index += 1;
-      while (index < lines.length && !(lines[index] ?? '').match(/^```\s*$/)) {
+      while (index < lines.length && !FENCE_CLOSE_RE.test(lines[index] ?? '')) {
         codeLines.push(lines[index] ?? '');
         index += 1;
       }
@@ -38,47 +57,47 @@ export function parseMarkdownBlocks(source: string): MarkdownBlock[] {
       continue;
     }
 
-    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+    const headingMatch = line.match(HEADING_RE);
     if (headingMatch) {
       blocks.push({
         type: 'heading',
-        level: headingMatch[1]!.length as 1 | 2 | 3,
+        level: headingMatch[1]!.length as 1 | 2 | 3 | 4 | 5 | 6,
         text: headingMatch[2]!.trim(),
       });
       index += 1;
       continue;
     }
 
-    if (/^(\*{3,}|-{3,}|_{3,})\s*$/.test(line.trim())) {
+    if (HR_RE.test(line.trim())) {
       blocks.push({ type: 'hr' });
       index += 1;
       continue;
     }
 
-    if (/^>\s?/.test(line)) {
+    if (BLOCKQUOTE_RE.test(line)) {
       const quoteLines: string[] = [];
-      while (index < lines.length && /^>\s?/.test(lines[index] ?? '')) {
-        quoteLines.push((lines[index] ?? '').replace(/^>\s?/, ''));
+      while (index < lines.length && BLOCKQUOTE_RE.test(lines[index] ?? '')) {
+        quoteLines.push((lines[index] ?? '').replace(BLOCKQUOTE_RE, ''));
         index += 1;
       }
       blocks.push({ type: 'blockquote', lines: quoteLines });
       continue;
     }
 
-    if (/^\s*[-*+]\s+/.test(line)) {
+    if (UL_RE.test(line)) {
       const items: string[] = [];
-      while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index] ?? '')) {
-        items.push((lines[index] ?? '').replace(/^\s*[-*+]\s+/, ''));
+      while (index < lines.length && UL_RE.test(lines[index] ?? '')) {
+        items.push((lines[index] ?? '').replace(UL_RE, ''));
         index += 1;
       }
       blocks.push({ type: 'ul', items });
       continue;
     }
 
-    if (/^\s*\d+\.\s+/.test(line)) {
+    if (OL_RE.test(line)) {
       const items: string[] = [];
-      while (index < lines.length && /^\s*\d+\.\s+/.test(lines[index] ?? '')) {
-        items.push((lines[index] ?? '').replace(/^\s*\d+\.\s+/, ''));
+      while (index < lines.length && OL_RE.test(lines[index] ?? '')) {
+        items.push((lines[index] ?? '').replace(OL_RE, ''));
         index += 1;
       }
       blocks.push({ type: 'ol', items });
@@ -86,19 +105,14 @@ export function parseMarkdownBlocks(source: string): MarkdownBlock[] {
     }
 
     const paragraphLines: string[] = [];
-    while (
-      index < lines.length &&
-      (lines[index] ?? '').trim() !== '' &&
-      !/^```/.test(lines[index] ?? '') &&
-      !/^#{1,3}\s+/.test(lines[index] ?? '') &&
-      !/^>\s?/.test(lines[index] ?? '') &&
-      !/^\s*[-*+]\s+/.test(lines[index] ?? '') &&
-      !/^\s*\d+\.\s+/.test(lines[index] ?? '') &&
-      !/^(\*{3,}|-{3,}|_{3,})\s*$/.test((lines[index] ?? '').trim())
-    ) {
+    do {
       paragraphLines.push(lines[index] ?? '');
       index += 1;
-    }
+    } while (
+      index < lines.length &&
+      (lines[index] ?? '').trim() !== '' &&
+      !isBlockStart(lines[index] ?? '')
+    );
     blocks.push({ type: 'paragraph', lines: paragraphLines });
   }
 

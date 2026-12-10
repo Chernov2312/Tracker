@@ -3,6 +3,7 @@ import {
   type TicketDetails,
   TicketDetailsSchema,
   type TicketDto,
+  TicketDtoSchema,
   type TicketStatus,
   type UpdateTicketInput,
 } from '@tracker/shared';
@@ -162,11 +163,36 @@ export async function fetchTicketDetails(
   return parsed.data;
 }
 
+export type UpdatedTicketResult = TicketDetails | TicketDto;
+
+export function isTicketDetails(ticket: UpdatedTicketResult): ticket is TicketDetails {
+  return 'notes' in ticket && 'selfCheckItems' in ticket;
+}
+
+export function parseUpdatedTicketPayload(body: unknown): UpdatedTicketResult {
+  const candidate =
+    body && typeof body === 'object' && 'ticket' in body
+      ? (body as { ticket: unknown }).ticket
+      : body;
+
+  const fullParsed = TicketDetailsSchema.safeParse(candidate);
+  if (fullParsed.success) {
+    return fullParsed.data;
+  }
+
+  const dtoParsed = TicketDtoSchema.safeParse(candidate);
+  if (dtoParsed.success) {
+    return dtoParsed.data;
+  }
+
+  throw new Error('Некорректный ответ сервера.');
+}
+
 export async function updateTicket(
   ticketId: string,
   input: UpdateTicketInput,
   accessToken: string | null,
-): Promise<TicketDetails> {
+): Promise<UpdatedTicketResult> {
   const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
     method: 'PATCH',
     credentials: 'same-origin',
@@ -187,17 +213,8 @@ export async function updateTicket(
     throw new Error('Не удалось сохранить изменения билета.');
   }
 
-  const body = (await response.json().catch(() => null)) as { ticket?: unknown } | unknown;
-  const candidate =
-    body && typeof body === 'object' && 'ticket' in body
-      ? (body as { ticket: unknown }).ticket
-      : body;
-  const parsed = TicketDetailsSchema.safeParse(candidate);
-  if (!parsed.success) {
-    throw new Error('Некорректный ответ сервера.');
-  }
-
-  return parsed.data;
+  const body = await response.json().catch(() => null);
+  return parseUpdatedTicketPayload(body);
 }
 
 export async function deleteExam(examId: string, accessToken: string | null): Promise<void> {
