@@ -20,6 +20,7 @@ export function createApp(auth: AuthService, owners: ResourceOwners, tracker: Tr
   app.use('/api/exams/*', requireAccess);
   app.use('/api/tickets/*', requireAccess);
   app.use('/api/exams/:id/*', requireOwner(owners.exam));
+  app.use('/api/share/:token/copy', requireAccess);
   app.use('/api/tickets/:id/*', requireOwner(owners.ticket));
   app.route('/api', createTrackerRoutes(tracker));
   app.route('/api', createAiRoutes(ai));

@@ -108,6 +108,9 @@ export const ShareTokenResponseSchema = z.object({
 });
 export type ShareTokenResponse = z.infer<typeof ShareTokenResponseSchema>;
 
+export const CopySharedExamResponseSchema = z.object({ examId: z.uuid() });
+export type CopySharedExamResponse = z.infer<typeof CopySharedExamResponseSchema>;
+
 export const SharedExamResponseSchema = z.object({
   exam: z.object({
     title: z.string(),

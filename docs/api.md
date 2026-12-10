@@ -72,6 +72,7 @@
 | `POST /api/exams/:id/share` | Bearer и UUID экзамена | `200`, `{ shareToken }` | `hack_tm3-40` |
 | `DELETE /api/exams/:id/share` | Bearer и UUID экзамена | `204`, пустое тело | `hack_tm3-40` |
 | `GET /api/share/:token` | Токен в пути, без Bearer | `200`, предмет, дата и билеты без статусов | `hack_tm3-40` |
+| `POST /api/share/:token/copy` | Bearer и токен в пути | `201`, `{ examId }` | `hack_tm3-41` |
 | `POST /api/exams/:id/tickets` | Bearer, UUID экзамена и `AppendTicketsSchema` | `201`, `AppendTicketsResponseSchema` | `hack_tm3-36` |
 | `GET /api/tickets/:id` | Bearer и UUID билета | `200`, `TicketDetailsSchema` | `hack_tm3-36` |
 | `PATCH /api/tickets/:id` | Bearer, UUID билета и `UpdateTicketSchema` | `200`, `UpdateTicketStatusResponseSchema` или `UpdateTicketResponseSchema` | `hack_tm3-36` |
