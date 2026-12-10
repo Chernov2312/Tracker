@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import type {
-  CreateExamInput, ExamDto, ParsedTicket, TicketDetails, TicketDto, TicketStatus,
+  CreateExamInput, ExamDetailsResponse, ExamDto, ParsedTicket, SharedExamResponse, TicketDetails, TicketDto, TicketStatus,
   UpdateExamInput, UpdateExamResponse, UpdateTicketInput,
 } from '@tracker/shared';
 import { and, desc, eq, inArray, max, sql } from 'drizzle-orm';
@@ -11,7 +12,7 @@ type NewExam = Pick<CreateExamInput, 'title' | 'examDate'>;
 export type TrackerStore = {
   listExams(userId: string): Promise<ExamDto[]>;
   createExam(userId: string, exam: NewExam, parsedTickets: ParsedTicket[]): Promise<ExamDto>;
-  findExam(userId: string, examId: string): Promise<{ exam: ExamDto; tickets: TicketDto[] } | null>;
+  findExam(userId: string, examId: string): Promise<{ exam: ExamDetailsResponse['exam']; tickets: TicketDto[] } | null>;
   updateExam(userId: string, examId: string, changes: UpdateExamInput): Promise<UpdateExamResponse | null>;
   appendTickets(userId: string, examId: string, parsedTickets: ParsedTicket[]): Promise<TicketDetails[] | null>;
   findTicket(userId: string, ticketId: string): Promise<TicketDetails | null>;
@@ -19,6 +20,9 @@ export type TrackerStore = {
   updateTicketStatus(userId: string, ticketId: string, status: TicketStatus): Promise<TicketDto | null>;
   deleteTicket(userId: string, ticketId: string): Promise<boolean>;
   deleteExam(userId: string, examId: string): Promise<boolean>;
+  enableShare(userId: string, examId: string): Promise<string | null>;
+  disableShare(userId: string, examId: string): Promise<boolean>;
+  findSharedExam(token: string): Promise<SharedExamResponse | null>;
 };
 
 function toExamDto({ id, userId, title, examDate, createdAt }: typeof exams.$inferSelect): ExamDto {
@@ -72,7 +76,7 @@ export function createPostgresTrackerStore(db: Db): TrackerStore {
       if (!exam) return null;
 
       return {
-        exam: toExamDto(exam),
+        exam: { ...toExamDto(exam), shareToken: exam.shareToken },
         tickets: rows.flatMap(({ ticket }) => ticket ? [toTicketDto(ticket)] : []),
       };
     },
@@ -151,6 +155,48 @@ export function createPostgresTrackerStore(db: Db): TrackerStore {
         .where(and(eq(exams.id, examId), eq(exams.userId, userId)))
         .returning({ id: exams.id });
       return exam !== undefined;
+    },
+
+    async enableShare(userId, examId) {
+      return db.transaction(async (tx) => {
+        const [exam] = await tx.select({ shareToken: exams.shareToken }).from(exams)
+          .where(and(eq(exams.id, examId), eq(exams.userId, userId)))
+          .for('update');
+        if (!exam) return null;
+        if (exam.shareToken) return exam.shareToken;
+
+        const shareToken = randomBytes(18).toString('base64url');
+        await tx.update(exams).set({ shareToken }).where(eq(exams.id, examId));
+        return shareToken;
+      });
+    },
+
+    async disableShare(userId, examId) {
+      const [exam] = await db.update(exams).set({ shareToken: null })
+        .where(and(eq(exams.id, examId), eq(exams.userId, userId)))
+        .returning({ id: exams.id });
+      return exam !== undefined;
+    },
+
+    async findSharedExam(token) {
+      const [exam] = await db.select({
+        id: exams.id,
+        title: exams.title,
+        examDate: exams.examDate,
+      }).from(exams).where(eq(exams.shareToken, token));
+      if (!exam) return null;
+
+      const rows = await db.select({
+        orderIndex: tickets.orderIndex,
+        title: tickets.title,
+        notes: tickets.notes,
+        selfCheckItems: tickets.selfCheckItems,
+      }).from(tickets).where(eq(tickets.examId, exam.id)).orderBy(tickets.orderIndex, tickets.id);
+
+      return {
+        exam: { title: exam.title, examDate: exam.examDate, ticketCount: rows.length },
+        tickets: rows,
+      };
     },
   };
 }

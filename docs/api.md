@@ -60,7 +60,7 @@
 
 ## Маршруты трекера
 
-Все маршруты трекера требуют `Authorization: Bearer <accessToken>`. Билет наследует владельца своего экзамена. Запрос без подходящей сессии возвращает `401 UNAUTHORIZED`, неверный UUID — `400 INVALID_INPUT`, чужой ресурс — `403 FORBIDDEN`, отсутствующий ресурс — `404 NOT_FOUND`. Тело ошибки имеет формат `{"code": "…"}`.
+Маршруты трекера требуют `Authorization: Bearer <accessToken>`, кроме публичного `GET /api/share/:token`. Билет наследует владельца своего экзамена. Запрос без подходящей сессии возвращает `401 UNAUTHORIZED`, неверный UUID — `400 INVALID_INPUT`, чужой ресурс — `403 FORBIDDEN`, отсутствующий ресурс — `404 NOT_FOUND`. Тело ошибки имеет формат `{"code": "…"}`.
 
 | Метод и путь | Запрос | Успех | Состояние |
 | --- | --- | --- | --- |
@@ -69,6 +69,9 @@
 | `GET /api/exams/:id` | Bearer и UUID экзамена | `200`, `ExamDetailsResponseSchema` | `hack_tm3-18` |
 | `PATCH /api/exams/:id` | Bearer, UUID экзамена и `UpdateExamSchema` | `200`, `UpdateExamResponseSchema` | `hack_tm3-36` |
 | `DELETE /api/exams/:id` | Bearer и UUID экзамена | `204`, пустое тело | `hack_tm3-29` |
+| `POST /api/exams/:id/share` | Bearer и UUID экзамена | `200`, `{ shareToken }` | `hack_tm3-40` |
+| `DELETE /api/exams/:id/share` | Bearer и UUID экзамена | `204`, пустое тело | `hack_tm3-40` |
+| `GET /api/share/:token` | Токен в пути, без Bearer | `200`, предмет, дата и билеты без статусов | `hack_tm3-40` |
 | `POST /api/exams/:id/tickets` | Bearer, UUID экзамена и `AppendTicketsSchema` | `201`, `AppendTicketsResponseSchema` | `hack_tm3-36` |
 | `GET /api/tickets/:id` | Bearer и UUID билета | `200`, `TicketDetailsSchema` | `hack_tm3-36` |
 | `PATCH /api/tickets/:id` | Bearer, UUID билета и `UpdateTicketSchema` | `200`, `UpdateTicketStatusResponseSchema` или `UpdateTicketResponseSchema` | `hack_tm3-36` |
@@ -122,7 +125,7 @@
 
 ### Чтение экзамена
 
-`GET /api/exams/:id` возвращает `exam`, `tickets`, `progressPercent` и `daysLeft` с заголовком `Cache-Control: no-store`. Билеты идут по возрастанию `orderIndex`. `progressPercent` — доля билетов со статусом `done` в процентах, округлённая до целого через `Math.round`. Если билетов нет, прогресс равен `0`. `daysLeft` — разница между `examDate` и сегодняшней календарной датой по UTC, с минимумом `0`.
+`GET /api/exams/:id` возвращает `exam`, `tickets`, `progressPercent` и `daysLeft` с заголовком `Cache-Control: no-store`. У `exam` есть `shareToken`: токен публичной ссылки или `null`, если ссылка выключена. Билеты идут по возрастанию `orderIndex`. `progressPercent` — доля билетов со статусом `done` в процентах, округлённая до целого через `Math.round`. Если билетов нет, прогресс равен `0`. `daysLeft` — разница между `examDate` и сегодняшней календарной датой по UTC, с минимумом `0`.
 
 ```json
 {
