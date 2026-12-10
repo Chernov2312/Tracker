@@ -15,6 +15,8 @@ import {
   fetchExams,
   updateTicketStatus,
 } from './features/exams/examsApi.js';
+import { ThemeToggle } from './features/theme/ThemeToggle.js';
+import { useTheme } from './features/theme/useTheme.js';
 
 const healthStatus = {
   pending: 'Проверяем подключение…',
@@ -78,16 +80,16 @@ function ExamSwitcher({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="spring-btn inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+        className="spring-btn inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
       >
         Предметы
-        <ChevronDown aria-hidden="true" className="size-3.5 text-zinc-400" />
+        <ChevronDown aria-hidden="true" className="size-3.5 text-fg-muted" />
       </button>
 
       {open && (
         <div
           role="menu"
-          className="animate-enter absolute right-0 top-full z-20 mt-1.5 w-52 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg"
+          className="animate-enter absolute right-0 top-full z-20 mt-1.5 w-52 rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {exams.map((exam) => {
             const active = exam.id === activeExamId;
@@ -102,8 +104,8 @@ function ExamSwitcher({
                 }}
                 className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs ${
                   active
-                    ? 'bg-zinc-100 font-medium text-zinc-950'
-                    : 'text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950'
+                    ? 'bg-surface-muted font-medium text-fg'
+                    : 'text-fg-secondary hover:bg-surface-muted/70 hover:text-fg'
                 }`}
               >
                 <span className="truncate">{exam.title}</span>
@@ -124,6 +126,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
 
   const queryClient = useQueryClient();
   const { status, accessToken, user, setSession, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
 
   const health = useQuery({
     queryKey: ['health'],
@@ -240,7 +243,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     pageContent = (
       <div
         role="status"
-        className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-zinc-500"
+        className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-fg-muted"
       >
         <Loader2 aria-hidden="true" className="size-4 animate-spin" />
         Проверяем сессию…
@@ -251,7 +254,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="status"
-          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-zinc-500"
+          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-fg-muted"
         >
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           Загружаем экзамены…
@@ -261,25 +264,25 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="alert"
-          className="mx-auto max-w-md rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700"
+          className="mx-auto max-w-md rounded-xl border border-danger-bd bg-danger-bg p-6 text-center text-sm text-danger-fg"
         >
           {examsQuery.error.message}
         </div>
       );
     } else if (!activeExam) {
       pageContent = (
-        <section className="animate-enter mx-auto max-w-xl rounded-xl border border-zinc-200 bg-zinc-50/60 p-8 text-center">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-950">
+        <section className="animate-enter mx-auto max-w-xl rounded-xl border border-border bg-surface p-8 text-center">
+          <h1 className="text-xl font-semibold tracking-tight text-fg">
             Добро пожаловать{user ? `, ${user.email}` : ''}
           </h1>
-          <p className="mt-2 text-sm text-zinc-500">
+          <p className="mt-2 text-sm text-fg-secondary">
             У вас пока нет экзаменов. Добавьте первый предмет и список билетов, чтобы отслеживать прогресс подготовки.
           </p>
           <div className="mt-6 flex justify-center">
             <button
               type="button"
               onClick={() => setCreateDialogOpen(true)}
-              className="spring-btn inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+              className="spring-btn inline-flex items-center gap-2 rounded-lg bg-cta px-4 py-2 text-sm font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
             >
               <Plus aria-hidden="true" className="size-4" />
               Новый экзамен
@@ -291,7 +294,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="status"
-          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-zinc-500"
+          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-fg-muted"
         >
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           Загружаем билеты…
@@ -301,7 +304,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="alert"
-          className="mx-auto max-w-md rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700"
+          className="mx-auto max-w-md rounded-xl border border-danger-bd bg-danger-bg p-6 text-center text-sm text-danger-fg"
         >
           {examDetailsQuery.error.message}
         </div>
@@ -330,7 +333,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     pageContent = (
       <>
         <div className="mx-auto mb-8 max-w-sm text-center">
-          <h1 className="text-balance text-2xl font-bold tracking-tight text-zinc-950">
+          <h1 className="text-balance text-2xl font-bold tracking-tight text-fg">
             Трекер подготовки к сессии
           </h1>
         </div>
@@ -358,14 +361,14 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-white text-zinc-950 antialiased">
+    <div className="min-h-screen bg-page text-fg antialiased">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-10 focus:rounded-md focus:bg-zinc-950 focus:px-3 focus:py-1 focus:text-sm focus:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-20 focus:rounded-md focus:bg-cta focus:px-3 focus:py-1 focus:text-sm focus:text-cta-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
       >
         К основному содержимому
       </a>
-      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white">
+      <header className="topbar-glass sticky top-0 z-10 border-b border-border backdrop-blur">
         <div className="mx-auto flex h-12 max-w-3xl items-center justify-between gap-2 px-4 text-sm font-medium sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <a
@@ -374,27 +377,28 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 event.preventDefault();
                 navigate(status === 'authenticated' ? '/' : '/login');
               }}
-              className="flex shrink-0 items-center gap-2 text-zinc-950 hover:text-zinc-700"
+              className="flex shrink-0 items-center gap-2 text-fg hover:text-fg-secondary"
             >
-              <BookOpen aria-hidden="true" className="size-4 text-zinc-500" />
+              <BookOpen aria-hidden="true" className="size-4 text-fg-muted" />
               Сессия
             </a>
             {status === 'authenticated' && activeExam && (
               <>
-                <span aria-hidden="true" className="text-zinc-300">
+                <span aria-hidden="true" className="text-fg-muted">
                   /
                 </span>
-                <span className="truncate text-zinc-600">{activeExam.title}</span>
+                <span className="truncate text-fg-secondary">{activeExam.title}</span>
               </>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             {status !== 'authenticated' && (
-              <span role="status" className="text-xs font-normal text-zinc-500">
+              <span role="status" className="text-xs font-normal text-fg-muted">
                 {healthStatus[health.status]}
               </span>
             )}
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
             {status === 'authenticated' && (
               <>
                 <ExamSwitcher
@@ -405,7 +409,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 <button
                   type="button"
                   onClick={() => setCreateDialogOpen(true)}
-                  className="spring-btn inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+                  className="spring-btn inline-flex items-center gap-1 rounded-md bg-cta px-2.5 py-1 text-xs font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
                   <span className="hidden sm:inline">Новый экзамен</span>
@@ -414,7 +418,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   type="button"
                   onClick={() => void logout()}
                   aria-label="Выйти из аккаунта"
-                  className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+                  className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                 >
                   <LogOut aria-hidden="true" className="size-3.5" />
                   <span className="hidden sm:inline">Выйти</span>
