@@ -11,26 +11,30 @@ export const TICKET_STATUS_LIST: TicketStatusMeta[] = [
   {
     value: 'not_started',
     label: 'Не начат',
-    dotClass: 'bg-zinc-300',
-    badgeClass: 'bg-zinc-100 text-zinc-700 border-zinc-200',
+    dotClass: 'bg-[var(--st-not-dot)]',
+    badgeClass:
+      'bg-[var(--st-not-bg)] text-[var(--st-not-fg)] border-[var(--st-not-bd)]',
   },
   {
     value: 'in_progress',
     label: 'В работе',
-    dotClass: 'bg-blue-500',
-    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    dotClass: 'bg-[var(--st-prog-dot)]',
+    badgeClass:
+      'bg-[var(--st-prog-bg)] text-[var(--st-prog-fg)] border-[var(--st-prog-bd)]',
   },
   {
     value: 'repeat',
     label: 'Повторить',
-    dotClass: 'bg-amber-500',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    dotClass: 'bg-[var(--st-rep-dot)]',
+    badgeClass:
+      'bg-[var(--st-rep-bg)] text-[var(--st-rep-fg)] border-[var(--st-rep-bd)]',
   },
   {
     value: 'done',
     label: 'Готов',
-    dotClass: 'bg-emerald-500',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dotClass: 'bg-[var(--st-done-dot)]',
+    badgeClass:
+      'bg-[var(--st-done-bg)] text-[var(--st-done-fg)] border-[var(--st-done-bd)]',
   },
 ];
 
