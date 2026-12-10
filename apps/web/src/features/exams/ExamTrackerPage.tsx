@@ -1,5 +1,5 @@
 import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
-import { Calendar, Clock, LayoutGrid, List, Search, Trash2 } from 'lucide-react';
+import { Calendar, Clock, LayoutGrid, List, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
@@ -18,6 +18,7 @@ interface ExamTrackerPageProps {
   updateError?: string | null;
   onStatusChange: (ticketId: string, nextStatus: TicketStatus) => void;
   onDeleteExam?: () => void;
+  onAddTickets?: () => void;
 }
 
 const FILTER_TABS: { value: TicketFilter; label: string }[] = [
@@ -44,6 +45,7 @@ export function ExamTrackerPage({
   updateError = null,
   onStatusChange,
   onDeleteExam,
+  onAddTickets,
 }: ExamTrackerPageProps) {
   const [filter, setFilter] = useState<TicketFilter>(initialFilter);
   const [query, setQuery] = useState('');
@@ -171,7 +173,7 @@ export function ExamTrackerPage({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search
               aria-hidden="true"
@@ -212,6 +214,16 @@ export function ExamTrackerPage({
               <LayoutGrid aria-hidden="true" className="size-3.5" />
             </button>
           </div>
+          {onAddTickets && (
+            <button
+              type="button"
+              onClick={onAddTickets}
+              className="add-tickets-trigger spring-btn inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface) px-2.5 py-1.5 text-xs font-medium text-(--text-secondary) hover:bg-(--surface-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text)"
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              Добавить билеты
+            </button>
+          )}
         </div>
       </section>
 

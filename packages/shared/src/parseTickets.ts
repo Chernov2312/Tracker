@@ -1,4 +1,4 @@
-const LEADING_NUMBERING_RE = /^(?:\d+[.)]|\d+\s+-|[-*])(?=\s|$)/;
+const LEADING_NUMBERING_RE = /^(?:(?:билет|вопрос)\s+(?:№\s*)?\d+(?:\s*[.):]|\s+-)|\d+[.)]|\d+\s+-|[-*])(?=\s|$)/i;
 
 export interface ParsedTicket {
   orderIndex: number;

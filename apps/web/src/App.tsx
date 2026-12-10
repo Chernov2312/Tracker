@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthProvider, type AuthStatus, useAuth } from './features/auth/AuthContext.js';
 import { LoginForm } from './features/auth/LoginForm.js';
 import { RegisterForm } from './features/auth/RegisterForm.js';
+import { AddTicketsDialog } from './features/exams/AddTicketsDialog.js';
 import { CreateExamDialog } from './features/exams/CreateExamDialog.js';
 import { DeleteExamDialog } from './features/exams/DeleteExamDialog.js';
 import { ExamTrackerPage } from './features/exams/ExamTrackerPage.js';
@@ -121,6 +122,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [addTicketsTarget, setAddTicketsTarget] = useState<{ examId: string; accessToken: string | null } | null>(null);
 
   const queryClient = useQueryClient();
   const { status, accessToken, user, setSession, logout } = useAuth();
@@ -323,6 +325,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             deleteExamMutation.reset();
             setDeleteDialogOpen(true);
           }}
+          onAddTickets={() => setAddTicketsTarget({ examId: activeExam.id, accessToken })}
         />
       );
     }
@@ -400,7 +403,10 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 <ExamSwitcher
                   exams={exams}
                   activeExamId={activeExamId}
-                  onSelect={(examId) => setSelectedExamId(examId)}
+                  onSelect={(examId) => {
+                    setAddTicketsTarget(null);
+                    setSelectedExamId(examId);
+                  }}
                 />
                 <button
                   type="button"
@@ -412,7 +418,10 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void logout()}
+                  onClick={() => {
+                    setAddTicketsTarget(null);
+                    void logout();
+                  }}
                   aria-label="Выйти из аккаунта"
                   className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
                 >
@@ -432,10 +441,24 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onClose={() => setCreateDialogOpen(false)}
         accessToken={accessToken}
         onCreated={(created) => {
+          setAddTicketsTarget(null);
           setSelectedExamId(created.id);
           void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
         }}
       />
+      {status === 'authenticated' && activeExam && examDetailsQuery.data &&
+        addTicketsTarget?.examId === activeExam.id && addTicketsTarget.accessToken === accessToken && (
+          <AddTicketsDialog
+            key={`${addTicketsTarget.examId}:${addTicketsTarget.accessToken}`}
+            exam={examDetailsQuery.data.exam}
+            lastOrderIndex={examDetailsQuery.data.tickets.reduce((max, ticket) => Math.max(max, ticket.orderIndex), 0)}
+            accessToken={accessToken}
+            onClose={() => setAddTicketsTarget((current) => current === addTicketsTarget ? null : current)}
+            onAdded={() => {
+              void queryClient.invalidateQueries({ queryKey: ['exam', addTicketsTarget.examId, addTicketsTarget.accessToken] });
+            }}
+          />
+        )}
       <DeleteExamDialog
         open={deleteDialogOpen && Boolean(activeExam)}
         examTitle={activeExam?.title ?? ''}

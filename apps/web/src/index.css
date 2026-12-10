@@ -5,8 +5,43 @@
 }
 
 :root {
+  --surface: #FBF9F5;
+  --surface-elevated: #FFFFFF;
+  --surface-muted: #EAE4D9;
+  --border: #DDD6C8;
+  --text: #1C1917;
+  --text-secondary: #57524B;
+  --cta-bg: #1C1917;
+  --cta-fg: #FBF9F5;
+  --cta-hover: #2F2B28;
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark {
+  --surface: #262422;
+  --surface-elevated: #2F2D2A;
+  --surface-muted: #2F2D2A;
+  --border: #3A3733;
+  --text: #F3EFE8;
+  --text-secondary: #B8B2A8;
+  --cta-bg: #F5F2EC;
+  --cta-fg: #1D1D1C;
+  --cta-hover: #E5DFD5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .add-tickets-dialog.animate-enter {
+    animation: none;
+  }
+
+  .add-tickets-dialog .spring-btn,
+  .add-tickets-dialog .spring-btn:active:not(:disabled),
+  .add-tickets-trigger.spring-btn,
+  .add-tickets-trigger.spring-btn:active:not(:disabled) {
+    transition: none;
+    transform: none;
+  }
 }
 
 @keyframes popIn {

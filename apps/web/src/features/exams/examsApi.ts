@@ -1,4 +1,11 @@
-import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
+import {
+  AppendTicketsResponseSchema,
+  type AppendTicketsInput,
+  type AppendTicketsResponse,
+  type ExamDto,
+  type TicketDto,
+  type TicketStatus,
+} from '@tracker/shared';
 
 export interface ExamDetailsResponse {
   exam: ExamDto;
@@ -119,6 +126,38 @@ export async function updateTicketStatus(
   }
 
   return ticket;
+}
+
+export async function appendTickets(
+  examId: string,
+  input: AppendTicketsInput,
+  accessToken: string | null,
+): Promise<AppendTicketsResponse> {
+  const response = await fetch(`/api/exams/${encodeURIComponent(examId)}/tickets`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(input),
+  }).catch(() => {
+    throw new Error('Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз.');
+  });
+
+  if (!response.ok) {
+    const messages: Record<number, string> = {
+      400: 'Проверьте список билетов.',
+      401: 'Сессия истекла. Войдите в аккаунт заново.',
+      403: 'Нет доступа к этому экзамену.',
+      404: 'Экзамен не найден.',
+      413: 'Список слишком большой. Добавьте билеты несколькими частями.',
+    };
+    throw new Error(messages[response.status] ?? 'Не удалось добавить билеты. Попробуйте ещё раз.');
+  }
+
+  const parsed = AppendTicketsResponseSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+  return parsed.data;
 }
 
 export async function deleteExam(examId: string, accessToken: string | null): Promise<void> {
