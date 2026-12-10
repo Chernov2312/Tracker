@@ -1,4 +1,11 @@
-import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
+import {
+  type ExamDto,
+  type TicketDetails,
+  TicketDetailsSchema,
+  type TicketDto,
+  type TicketStatus,
+  type UpdateTicketInput,
+} from '@tracker/shared';
 
 export interface ExamDetailsResponse {
   exam: ExamDto;
@@ -119,6 +126,78 @@ export async function updateTicketStatus(
   }
 
   return ticket;
+}
+
+export async function fetchTicketDetails(
+  ticketId: string,
+  accessToken: string | null,
+  signal?: AbortSignal,
+): Promise<TicketDetails> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+    signal,
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (response.status === 404) {
+    throw new Error('Билет не найден.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось загрузить данные билета.');
+  }
+
+  const body = (await response.json().catch(() => null)) as { ticket?: unknown } | unknown;
+  const candidate =
+    body && typeof body === 'object' && 'ticket' in body
+      ? (body as { ticket: unknown }).ticket
+      : body;
+  const parsed = TicketDetailsSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data;
+}
+
+export async function updateTicket(
+  ticketId: string,
+  input: UpdateTicketInput,
+  accessToken: string | null,
+): Promise<TicketDetails> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(input),
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (response.status === 400) {
+    throw new Error('Проверьте корректность данных билета.');
+  }
+  if (response.status === 404) {
+    throw new Error('Билет не найден.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось сохранить изменения билета.');
+  }
+
+  const body = (await response.json().catch(() => null)) as { ticket?: unknown } | unknown;
+  const candidate =
+    body && typeof body === 'object' && 'ticket' in body
+      ? (body as { ticket: unknown }).ticket
+      : body;
+  const parsed = TicketDetailsSchema.safeParse(candidate);
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data;
 }
 
 export async function deleteExam(examId: string, accessToken: string | null): Promise<void> {

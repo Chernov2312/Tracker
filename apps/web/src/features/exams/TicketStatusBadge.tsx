@@ -44,7 +44,11 @@ export function TicketStatusBadge({
   }, [open]);
 
   return (
-    <div ref={containerRef} className="relative inline-block shrink-0">
+    <div
+      ref={containerRef}
+      className="relative inline-block shrink-0"
+      onClick={(event) => event.stopPropagation()}
+    >
       <button
         type="button"
         disabled={disabled}

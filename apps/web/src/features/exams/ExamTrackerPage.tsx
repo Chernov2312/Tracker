@@ -1,5 +1,5 @@
 import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
-import { Calendar, Clock, LayoutGrid, List, Search, Trash2 } from 'lucide-react';
+import { Calendar, ChevronRight, Clock, LayoutGrid, List, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
@@ -17,6 +17,7 @@ interface ExamTrackerPageProps {
   isUpdatingTicketId?: string | null;
   updateError?: string | null;
   onStatusChange: (ticketId: string, nextStatus: TicketStatus) => void;
+  onOpenTicket?: (ticketId: string) => void;
   onDeleteExam?: () => void;
 }
 
@@ -43,6 +44,7 @@ export function ExamTrackerPage({
   isUpdatingTicketId = null,
   updateError = null,
   onStatusChange,
+  onOpenTicket,
   onDeleteExam,
 }: ExamTrackerPageProps) {
   const [filter, setFilter] = useState<TicketFilter>(initialFilter);
@@ -52,6 +54,19 @@ export function ExamTrackerPage({
 
   const progress = useMemo(() => calculateProgress(tickets), [tickets]);
   const daysRemaining = useMemo(() => calculateDaysRemaining(exam.examDate), [exam.examDate]);
+  const statusCounts = useMemo(() => {
+    const counts: Record<TicketFilter, number> = {
+      all: tickets.length,
+      not_started: 0,
+      in_progress: 0,
+      repeat: 0,
+      done: 0,
+    };
+    for (const ticket of tickets) {
+      counts[ticket.status] += 1;
+    }
+    return counts;
+  }, [tickets]);
   const visibleTickets = useMemo(
     () => filterTickets(tickets, filter, query),
     [tickets, filter, query],
@@ -159,13 +174,16 @@ export function ExamTrackerPage({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(tab.value)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
                   active
                     ? 'bg-surface text-fg shadow-xs'
                     : 'text-fg-secondary hover:text-fg'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                <span className="font-mono text-[11px] tabular-nums opacity-65">
+                  {statusCounts[tab.value]}
+                </span>
               </button>
             );
           })}
@@ -235,22 +253,47 @@ export function ExamTrackerPage({
           {visibleTickets.map((ticket) => (
             <li
               key={ticket.id}
-              className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/50"
+              className="group flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-surface-muted/50"
             >
-              <div className="flex min-w-0 items-baseline gap-3">
-                <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
-                  {formatTicketNumber(ticket.orderIndex)}
-                </span>
-                <span
-                  className={`text-sm ${
-                    ticket.status === 'done'
-                      ? 'text-fg-muted line-through'
-                      : 'text-fg'
-                  }`}
+              {onOpenTicket ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenTicket(ticket.id)}
+                  className="flex min-w-0 flex-1 items-baseline gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                 >
-                  {ticket.title}
-                </span>
-              </div>
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
+                    {formatTicketNumber(ticket.orderIndex)}
+                  </span>
+                  <span
+                    className={`truncate text-sm ${
+                      ticket.status === 'done'
+                        ? 'text-fg-muted line-through'
+                        : 'text-fg'
+                    }`}
+                  >
+                    {ticket.title}
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="ml-auto size-3.5 shrink-0 self-center text-fg-muted opacity-0 transition-opacity group-hover:opacity-100"
+                  />
+                </button>
+              ) : (
+                <div className="flex min-w-0 items-baseline gap-3">
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
+                    {formatTicketNumber(ticket.orderIndex)}
+                  </span>
+                  <span
+                    className={`text-sm ${
+                      ticket.status === 'done'
+                        ? 'text-fg-muted line-through'
+                        : 'text-fg'
+                    }`}
+                  >
+                    {ticket.title}
+                  </span>
+                </div>
+              )}
               <TicketStatusBadge
                 status={ticket.status}
                 disabled={isUpdatingTicketId === ticket.id}
@@ -264,7 +307,10 @@ export function ExamTrackerPage({
           {visibleTickets.map((ticket) => (
             <li
               key={ticket.id}
-              className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:bg-surface-muted/50"
+              onClick={onOpenTicket ? () => onOpenTicket(ticket.id) : undefined}
+              className={`flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 transition-colors hover:bg-surface-muted/50 ${
+                onOpenTicket ? 'cursor-pointer' : ''
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <span className="font-mono text-xs tabular-nums text-fg-muted">
@@ -276,15 +322,32 @@ export function ExamTrackerPage({
                   onChange={(nextStatus) => onStatusChange(ticket.id, nextStatus)}
                 />
               </div>
-              <p
-                className={`text-sm ${
-                  ticket.status === 'done'
-                    ? 'text-fg-muted line-through'
-                    : 'text-fg'
-                }`}
-              >
-                {ticket.title}
-              </p>
+              {onOpenTicket ? (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenTicket(ticket.id);
+                  }}
+                  className={`text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                    ticket.status === 'done'
+                      ? 'text-fg-muted line-through'
+                      : 'text-fg'
+                  }`}
+                >
+                  {ticket.title}
+                </button>
+              ) : (
+                <p
+                  className={`text-sm ${
+                    ticket.status === 'done'
+                      ? 'text-fg-muted line-through'
+                      : 'text-fg'
+                  }`}
+                >
+                  {ticket.title}
+                </p>
+              )}
             </li>
           ))}
         </ul>
