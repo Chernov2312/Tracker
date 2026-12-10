@@ -3,7 +3,7 @@ import type { AiStatusResponse, SelfCheckItem } from '@tracker/shared';
 import { z } from 'zod';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
+const DEFAULT_MODEL = 'openrouter/free';
 const REQUEST_TIMEOUT_MS = 25_000;
 
 const CompletionSchema = z.object({
@@ -37,7 +37,11 @@ function createOpenRouterGenerator(key: string, model: string, request: typeof f
         body: JSON.stringify({
           model,
           max_tokens: maxTokens,
-          reasoning: { effort: 'low' },
+          provider: {
+            max_price: { prompt: 0, completion: 0, request: 0 },
+            require_parameters: true,
+          },
+          reasoning: { enabled: false },
           response_format: { type: 'json_object' },
           messages: [
             {
@@ -100,7 +104,8 @@ export function createAiConfig(env: NodeJS.ProcessEnv, request: typeof fetch = f
   const dailyLimit = z.coerce.number().pipe(AiStatusResponseSchema.shape.dailyLimit)
     .parse(env.AI_DAILY_LIMIT_PER_USER?.trim() || '20');
   const key = env.OPENROUTER_API_KEY?.trim();
-  const model = env.OPENROUTER_MODEL?.trim() || DEFAULT_MODEL;
+  const configuredModel = env.OPENROUTER_MODEL?.trim();
+  const model = configuredModel?.endsWith(':free') ? configuredModel : DEFAULT_MODEL;
   const generator = provider === 'mock' ? mockGenerator
     : provider === 'openrouter' && key ? createOpenRouterGenerator(key, model, request) : null;
 
