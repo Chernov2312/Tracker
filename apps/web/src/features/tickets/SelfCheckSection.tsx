@@ -7,6 +7,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -16,6 +17,9 @@ interface SelfCheckSectionProps {
   items: SelfCheckItem[];
   isSaving: boolean;
   onSaveItems: (nextItems: SelfCheckItem[]) => Promise<unknown>;
+  aiDisabledReason?: string | null;
+  isGeneratingAi?: boolean;
+  onGenerateAi?: () => void;
 }
 
 function createItemId(): string {
@@ -25,7 +29,14 @@ function createItemId(): string {
   return '00000000-0000-4000-8000-' + Math.random().toString(16).slice(2, 14).padEnd(12, '0');
 }
 
-export function SelfCheckSection({ items, isSaving, onSaveItems }: SelfCheckSectionProps) {
+export function SelfCheckSection({
+  items,
+  isSaving,
+  onSaveItems,
+  aiDisabledReason = null,
+  isGeneratingAi = false,
+  onGenerateAi,
+}: SelfCheckSectionProps) {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const [adding, setAdding] = useState(false);
   const [newQuestion, setNewQuestion] = useState('');
@@ -139,19 +150,41 @@ export function SelfCheckSection({ items, isSaving, onSaveItems }: SelfCheckSect
           </span>
         </div>
 
-        <button
-          type="button"
-          disabled={isSaving || !canAddMore}
-          onClick={() => {
-            setAdding((prev) => !prev);
-            setEditingId(null);
-            setAddError(null);
-          }}
-          className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-        >
-          <Plus aria-hidden="true" className="size-3.5" />
-          Добавить вопрос
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onGenerateAi && (
+            <button
+              type="button"
+              disabled={isSaving || isGeneratingAi || !canAddMore || Boolean(aiDisabledReason)}
+              title={
+                !canAddMore
+                  ? `Достигнут лимит (${MAX_SELF_CHECK_ITEMS} вопросов)`
+                  : (aiDisabledReason ?? 'Сгенерировать 3–5 вопросов самопроверки через AI')
+              }
+              onClick={onGenerateAi}
+              className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+            >
+              {isGeneratingAi ? (
+                <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+              ) : (
+                <Sparkles aria-hidden="true" className="size-3.5 text-[var(--st-rep-dot)]" />
+              )}
+              <span>{isGeneratingAi ? 'Генерируем…' : 'Сгенерировать вопросы'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={isSaving || isGeneratingAi || !canAddMore}
+            onClick={() => {
+              setAdding((prev) => !prev);
+              setEditingId(null);
+              setAddError(null);
+            }}
+            className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            Добавить вопрос
+          </button>
+        </div>
       </div>
 
       {adding && (

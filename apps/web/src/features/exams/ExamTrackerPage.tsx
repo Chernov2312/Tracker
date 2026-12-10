@@ -1,5 +1,5 @@
 import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
-import { Calendar, ChevronRight, Clock, LayoutGrid, List, Search, Trash2 } from 'lucide-react';
+import { Calendar, ChevronRight, Clock, LayoutGrid, List, Pencil, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
@@ -18,7 +18,9 @@ interface ExamTrackerPageProps {
   updateError?: string | null;
   onStatusChange: (ticketId: string, nextStatus: TicketStatus) => void;
   onOpenTicket?: (ticketId: string) => void;
+  onEditExam?: () => void;
   onDeleteExam?: () => void;
+  onDeleteTicket?: (ticket: TicketDto) => void;
 }
 
 const FILTER_TABS: { value: TicketFilter; label: string }[] = [
@@ -45,7 +47,9 @@ export function ExamTrackerPage({
   updateError = null,
   onStatusChange,
   onOpenTicket,
+  onEditExam,
   onDeleteExam,
+  onDeleteTicket,
 }: ExamTrackerPageProps) {
   const [filter, setFilter] = useState<TicketFilter>(initialFilter);
   const [query, setQuery] = useState('');
@@ -92,20 +96,35 @@ export function ExamTrackerPage({
 
   return (
     <div className="animate-enter space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-balance text-3xl font-bold tracking-tight text-fg">
           {exam.title}
         </h1>
-        {onDeleteExam && (
-          <button
-            type="button"
-            onClick={onDeleteExam}
-            aria-label={`Удалить экзамен ${exam.title}`}
-            className="spring-btn inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:border-danger-bd hover:bg-danger-bg hover:text-danger-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-          >
-            <Trash2 aria-hidden="true" className="size-3.5" />
-            <span>Удалить</span>
-          </button>
+        {(onEditExam || onDeleteExam) && (
+          <div className="flex shrink-0 items-center gap-2">
+            {onEditExam && (
+              <button
+                type="button"
+                onClick={onEditExam}
+                aria-label={`Редактировать экзамен ${exam.title}`}
+                className="spring-btn inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              >
+                <Pencil aria-hidden="true" className="size-3.5" />
+                <span>Редактировать</span>
+              </button>
+            )}
+            {onDeleteExam && (
+              <button
+                type="button"
+                onClick={onDeleteExam}
+                aria-label={`Удалить экзамен ${exam.title}`}
+                className="spring-btn inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:border-danger-bd hover:bg-danger-bg hover:text-danger-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              >
+                <Trash2 aria-hidden="true" className="size-3.5" />
+                <span>Удалить</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -294,11 +313,27 @@ export function ExamTrackerPage({
                   </span>
                 </div>
               )}
-              <TicketStatusBadge
-                status={ticket.status}
-                disabled={isUpdatingTicketId === ticket.id}
-                onChange={(nextStatus) => onStatusChange(ticket.id, nextStatus)}
-              />
+              <div className="flex shrink-0 items-center gap-1.5">
+                <TicketStatusBadge
+                  status={ticket.status}
+                  disabled={isUpdatingTicketId === ticket.id}
+                  onChange={(nextStatus) => onStatusChange(ticket.id, nextStatus)}
+                />
+                {onDeleteTicket && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDeleteTicket(ticket);
+                    }}
+                    aria-label={`Удалить билет ${formatTicketNumber(ticket.orderIndex)}`}
+                    title="Удалить билет"
+                    className="rounded-md p-1 text-fg-muted transition-opacity hover:bg-danger-bg hover:text-danger-fg focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    <Trash2 aria-hidden="true" className="size-3.5" />
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

@@ -1,10 +1,17 @@
 import {
+  type AiStatusResponse,
+  AiStatusResponseSchema,
+  type AiTicketResponse,
+  AiTicketResponseSchema,
   type ExamDto,
   type TicketDetails,
   TicketDetailsSchema,
   type TicketDto,
   TicketDtoSchema,
   type TicketStatus,
+  type UpdateExamInput,
+  type UpdateExamResponse,
+  UpdateExamResponseSchema,
   type UpdateTicketInput,
 } from '@tracker/shared';
 
@@ -233,4 +240,147 @@ export async function deleteExam(examId: string, accessToken: string | null): Pr
   if (!response.ok) {
     throw new Error('Не удалось удалить экзамен.');
   }
+}
+
+export async function updateExam(
+  examId: string,
+  input: UpdateExamInput,
+  accessToken: string | null,
+): Promise<UpdateExamResponse> {
+  const response = await fetch(`/api/exams/${encodeURIComponent(examId)}`, {
+    method: 'PATCH',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify(input),
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (response.status === 400) {
+    throw new Error('Проверьте название и дату экзамена.');
+  }
+  if (response.status === 404) {
+    throw new Error('Экзамен не найден.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось обновить экзамен.');
+  }
+
+  const body = await response.json().catch(() => null);
+  const parsed = UpdateExamResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data;
+}
+
+export async function deleteTicket(ticketId: string, accessToken: string | null): Promise<void> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (response.status === 404) {
+    throw new Error('Билет не найден или уже удалён.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось удалить билет.');
+  }
+}
+
+export function mapAiErrorMessage(status: number, code?: string): string {
+  if (status === 401) {
+    return 'Сессия истекла. Войдите в аккаунт заново.';
+  }
+  if (status === 503 || code === 'AI_DISABLED') {
+    return 'AI-помощник сейчас отключён на сервере.';
+  }
+  if (status === 429 || code === 'AI_RATE_LIMITED') {
+    return 'Дневной лимит AI-запросов исчерпан. Попробуйте снова завтра.';
+  }
+  if (status === 502 || code === 'AI_UPSTREAM_ERROR') {
+    return 'AI-сервис временно не отвечает. Попробуйте повторить позже.';
+  }
+  if (status === 400 || code === 'INVALID_INPUT') {
+    return 'Невозможно выполнить AI-генерацию для этого билета (проверьте лимит пунктов).';
+  }
+  if (status === 404 || code === 'NOT_FOUND') {
+    return 'Билет не найден.';
+  }
+  return 'Не удалось выполнить AI-генерацию. Попробуйте ещё раз.';
+}
+
+export async function fetchAiStatus(
+  accessToken: string | null,
+  signal?: AbortSignal,
+): Promise<AiStatusResponse> {
+  const response = await fetch('/api/ai/status', {
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+    signal,
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось проверить статус AI-помощника.');
+  }
+
+  const body = await response.json().catch(() => null);
+  const parsed = AiStatusResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data;
+}
+
+async function handleAiGenerationResponse(response: Response): Promise<AiTicketResponse> {
+  const body = (await response.json().catch(() => null)) as { code?: string } | null;
+
+  if (!response.ok) {
+    throw new Error(mapAiErrorMessage(response.status, body?.code));
+  }
+
+  const parsed = AiTicketResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data;
+}
+
+export async function generateTicketAiNotes(
+  ticketId: string,
+  accessToken: string | null,
+  mode: 'replace' | 'append' = 'replace',
+): Promise<AiTicketResponse> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/ai/notes`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken, true),
+    body: JSON.stringify({ mode }),
+  });
+
+  return handleAiGenerationResponse(response);
+}
+
+export async function generateTicketAiQuestions(
+  ticketId: string,
+  accessToken: string | null,
+): Promise<AiTicketResponse> {
+  const response = await fetch(`/api/tickets/${encodeURIComponent(ticketId)}/ai/questions`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+  });
+
+  return handleAiGenerationResponse(response);
 }
