@@ -52,6 +52,8 @@ docker compose -f docker-compose.deploy.yml -f docker-compose.deploy.https.yml e
 
 GitHub Actions запускает проверки при push в `main` и ветки `hack_tm3-*` и при pull request в `main`. Workflow `ci.yml` вызывает `ci_typescript.yml` для проверки типов и сборки и `ci_linter_test.yml` для линтинга и тестов. При push в `main` оба прогона должны пройти, чтобы запустился `cd_deploy.yml`.
 
+CI требует не менее 80% покрытия строк по `apps/api/src`, `apps/web/src` и `packages/shared/src` в общем прогоне модульных и интеграционных тестов. Покрытие учитывает и файлы, которые тесты не импортируют.
+
 В GitHub Environment `production.env` настройте следующие значения.
 
 | Имя | Значение |
@@ -98,6 +100,8 @@ npm test
 ```sh
 npm run test:integration
 ```
+
+Чтобы проверить порог CI локально, запустите `npm run test:coverage` с работающим Docker.
 
 Тесты схемы, регистрации и обновления JWT поднимают временный PostgreSQL 17 через Testcontainers, применяют миграции Drizzle и удаляют контейнеры после прогона.
 
