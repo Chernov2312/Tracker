@@ -1,20 +1,50 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ExamDto, HealthResponseSchema, type TicketStatus, type UserDto } from '@tracker/shared';
+import {
+  type AiStatusResponse,
+  type ExamDto,
+  HealthResponseSchema,
+  type TicketDetails,
+  type TicketDto,
+  type TicketStatus,
+  type UpdateExamInput,
+  type UpdateTicketInput,
+  type UserDto,
+} from '@tracker/shared';
 import { BookOpen, ChevronDown, Loader2, LogOut, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthProvider, type AuthStatus, useAuth } from './features/auth/AuthContext.js';
 import { LoginForm } from './features/auth/LoginForm.js';
 import { RegisterForm } from './features/auth/RegisterForm.js';
+import { AddTicketsDialog } from './features/exams/AddTicketsDialog.js';
 import { CreateExamDialog } from './features/exams/CreateExamDialog.js';
 import { DeleteExamDialog } from './features/exams/DeleteExamDialog.js';
+import { EditExamDialog } from './features/exams/EditExamDialog.js';
 import { ExamTrackerPage } from './features/exams/ExamTrackerPage.js';
 import {
+  AuthRequiredError,
+  copySharedExam,
   deleteExam,
+  deleteTicket,
+  disableExamShare,
+  enableExamShare,
   type ExamDetailsResponse,
+  fetchAiStatus,
   fetchExamDetails,
   fetchExams,
+  fetchSharedExam,
+  fetchTicketDetails,
+  generateTicketAiNotes,
+  generateTicketAiQuestions,
+  isTicketDetails,
+  updateExam,
+  updateTicket,
   updateTicketStatus,
 } from './features/exams/examsApi.js';
+import { ThemeToggle } from './features/theme/ThemeToggle.js';
+import { useTheme } from './features/theme/useTheme.js';
+import { SharedExamPage } from './features/share/SharedExamPage.js';
+import { DeleteTicketDialog } from './features/tickets/DeleteTicketDialog.js';
+import { TicketPage } from './features/tickets/TicketPage.js';
 
 const healthStatus = {
   pending: 'Проверяем подключение…',
@@ -33,6 +63,16 @@ function getBrowserPath(fallback = '/'): string {
     return fallback;
   }
   return window.location.pathname || fallback;
+}
+
+function shareTokenFromPath(path: string): string | null {
+  const match = /^\/share\/([^/]+)$/.exec(path);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
 
 function ExamSwitcher({
@@ -78,16 +118,16 @@ function ExamSwitcher({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="spring-btn inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+        className="spring-btn inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
       >
         Предметы
-        <ChevronDown aria-hidden="true" className="size-3.5 text-zinc-400" />
+        <ChevronDown aria-hidden="true" className="size-3.5 text-fg-muted" />
       </button>
 
       {open && (
         <div
           role="menu"
-          className="animate-enter absolute right-0 top-full z-20 mt-1.5 w-52 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg"
+          className="animate-enter absolute right-0 top-full z-20 mt-1.5 w-52 rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {exams.map((exam) => {
             const active = exam.id === activeExamId;
@@ -102,8 +142,8 @@ function ExamSwitcher({
                 }}
                 className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs ${
                   active
-                    ? 'bg-zinc-100 font-medium text-zinc-950'
-                    : 'text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950'
+                    ? 'bg-surface-muted font-medium text-fg'
+                    : 'text-fg-secondary hover:bg-surface-muted/70 hover:text-fg'
                 }`}
               >
                 <span className="truncate">{exam.title}</span>
@@ -118,12 +158,19 @@ function ExamSwitcher({
 
 function AppContent({ initialPath }: { initialPath?: string }) {
   const [path, setPath] = useState<string>(() => initialPath ?? getBrowserPath());
+  const returnPathRef = useRef<string | null>(null);
+  const shareToken = shareTokenFromPath(path);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [editExamDialogOpen, setEditExamDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [addTicketsTarget, setAddTicketsTarget] = useState<{ examId: string; accessToken: string | null } | null>(null);
+  const [ticketPendingDelete, setTicketPendingDelete] = useState<TicketDto | null>(null);
 
   const queryClient = useQueryClient();
   const { status, accessToken, user, setSession, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
 
   const health = useQuery({
     queryKey: ['health'],
@@ -155,6 +202,145 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     queryKey: ['exam', activeExamId, accessToken],
     enabled: status === 'authenticated' && Boolean(accessToken) && Boolean(activeExamId),
     queryFn: ({ signal }) => fetchExamDetails(activeExamId!, accessToken, signal),
+  });
+
+  const examTickets = examDetailsQuery.data?.tickets ?? [];
+  const activeTicketIndex = selectedTicketId
+    ? examTickets.findIndex((ticket) => ticket.id === selectedTicketId)
+    : -1;
+  const activeTicketSummary = activeTicketIndex >= 0 ? examTickets[activeTicketIndex] ?? null : null;
+  const activeTicketId = activeTicketSummary?.id ?? null;
+
+  const ticketDetailsQuery = useQuery({
+    queryKey: ['ticket', activeTicketId, accessToken],
+    enabled: status === 'authenticated' && Boolean(accessToken) && Boolean(activeTicketId),
+    queryFn: ({ signal }) => fetchTicketDetails(activeTicketId!, accessToken, signal),
+  });
+
+  const aiStatusQuery = useQuery({
+    queryKey: ['ai-status', accessToken],
+    enabled: status === 'authenticated' && Boolean(accessToken),
+    retry: false,
+    queryFn: ({ signal }) => fetchAiStatus(accessToken, signal),
+  });
+
+  const updateExamMutation = useMutation({
+    mutationFn: ({ examId, input }: { examId: string; input: UpdateExamInput }) =>
+      updateExam(examId, input, accessToken),
+    onSuccess: (updatedExam) => {
+      queryClient.setQueryData<ExamDto[]>(['exams', accessToken], (previous) =>
+        previous
+          ? previous.map((item) =>
+              item.id === updatedExam.id
+                ? { ...item, title: updatedExam.title, examDate: updatedExam.examDate }
+                : item,
+            )
+          : previous,
+      );
+      queryClient.setQueryData<ExamDetailsResponse>(
+        ['exam', updatedExam.id, accessToken],
+        (previous) =>
+          previous
+            ? {
+                ...previous,
+                exam: {
+                  ...previous.exam,
+                  title: updatedExam.title,
+                  examDate: updatedExam.examDate,
+                },
+              }
+            : previous,
+      );
+      setEditExamDialogOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
+      void queryClient.invalidateQueries({ queryKey: ['exam', updatedExam.id, accessToken] });
+    },
+  });
+
+  const deleteTicketMutation = useMutation({
+    mutationFn: (ticketId: string) => deleteTicket(ticketId, accessToken),
+    onSuccess: (_data, deletedTicketId) => {
+      queryClient.removeQueries({ queryKey: ['ticket', deletedTicketId, accessToken] });
+      if (selectedTicketId === deletedTicketId) {
+        setSelectedTicketId(null);
+      }
+      setTicketPendingDelete(null);
+      void queryClient.invalidateQueries({ queryKey: ['exam', activeExamId, accessToken] });
+      void queryClient.invalidateQueries({ queryKey: ['ticket'] });
+    },
+  });
+
+  const generateAiNotesMutation = useMutation({
+    mutationFn: ({ ticketId, mode }: { ticketId: string; mode: 'replace' | 'append' }) =>
+      generateTicketAiNotes(ticketId, accessToken, mode),
+    onSuccess: ({ ticket, remainingToday }) => {
+      queryClient.setQueryData<TicketDetails>(['ticket', ticket.id, accessToken], ticket);
+      queryClient.setQueryData<AiStatusResponse>(['ai-status', accessToken], (previous) =>
+        previous ? { ...previous, remainingToday } : previous,
+      );
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
+  });
+
+  const generateAiQuestionsMutation = useMutation({
+    mutationFn: (ticketId: string) => generateTicketAiQuestions(ticketId, accessToken),
+    onSuccess: ({ ticket, remainingToday }) => {
+      queryClient.setQueryData<TicketDetails>(['ticket', ticket.id, accessToken], ticket);
+      queryClient.setQueryData<AiStatusResponse>(['ai-status', accessToken], (previous) =>
+        previous ? { ...previous, remainingToday } : previous,
+      );
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['ai-status', accessToken] });
+    },
+  });
+
+  const updateTicketContentMutation = useMutation({
+    mutationFn: ({ ticketId, input }: { ticketId: string; input: UpdateTicketInput }) =>
+      updateTicket(ticketId, input, accessToken),
+    onSuccess: (updatedTicket) => {
+      queryClient.setQueryData<TicketDetails>(
+        ['ticket', updatedTicket.id, accessToken],
+        (previous) => {
+          if (isTicketDetails(updatedTicket)) {
+            return updatedTicket;
+          }
+          if (!previous) {
+            return previous;
+          }
+          return {
+            ...previous,
+            ...updatedTicket,
+          };
+        },
+      );
+      if (activeExamId) {
+        queryClient.setQueryData<ExamDetailsResponse>(
+          ['exam', activeExamId, accessToken],
+          (previous) => {
+            if (!previous) return previous;
+            return {
+              ...previous,
+              tickets: previous.tickets.map((ticket) =>
+                ticket.id === updatedTicket.id
+                  ? {
+                      ...ticket,
+                      title: updatedTicket.title,
+                      status: updatedTicket.status,
+                      updatedAt: updatedTicket.updatedAt,
+                    }
+                  : ticket,
+              ),
+            };
+          },
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: ['exam', activeExamId, accessToken] });
+    },
   });
 
   const updateTicketMutation = useMutation({
@@ -196,6 +382,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       queryClient.setQueryData<ExamDto[]>(['exams', accessToken], remainingExams);
       queryClient.removeQueries({ queryKey: ['exam', deletedExamId, accessToken] });
       setSelectedExamId(remainingExams[0]?.id ?? null);
+      setSelectedTicketId(null);
       setDeleteDialogOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
     },
@@ -228,19 +415,95 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   const isAuthPage = path === '/login' || path === '/register';
 
   useEffect(() => {
-    if (status === 'unauthenticated' && !isAuthPage) {
+    if (status === 'unauthenticated' && !isAuthPage && !shareToken) {
       navigate('/login', { replace: true });
     } else if (status === 'authenticated' && isAuthPage) {
-      navigate('/', { replace: true });
+      const next = returnPathRef.current ?? '/';
+      returnPathRef.current = null;
+      navigate(next, { replace: true });
     }
-  }, [status, isAuthPage, navigate]);
+  }, [status, isAuthPage, shareToken, navigate]);
+
+  const sharedExamQuery = useQuery({
+    queryKey: ['shared-exam', shareToken],
+    enabled: Boolean(shareToken),
+    queryFn: ({ signal }) => fetchSharedExam(shareToken!, signal),
+  });
+
+  const enableShareMutation = useMutation({
+    mutationFn: (examId: string) => enableExamShare(examId, accessToken),
+    onSuccess: (token, examId) => {
+      queryClient.setQueryData<ExamDetailsResponse>(['exam', examId, accessToken], (current) =>
+        current ? { ...current, exam: { ...current.exam, shareToken: token } } : current,
+      );
+    },
+  });
+
+  const disableShareMutation = useMutation({
+    mutationFn: (examId: string) => disableExamShare(examId, accessToken),
+    onSuccess: (_data, examId) => {
+      queryClient.setQueryData<ExamDetailsResponse>(['exam', examId, accessToken], (current) =>
+        current ? { ...current, exam: { ...current.exam, shareToken: null } } : current,
+      );
+    },
+  });
+
+  const copySharedMutation = useMutation({
+    mutationFn: (token: string) => copySharedExam(token, accessToken),
+    onSuccess: async (examId) => {
+      setSelectedExamId(examId);
+      setSelectedTicketId(null);
+      await queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
+      navigate('/');
+    },
+    onError: async (error) => {
+      if (error instanceof AuthRequiredError && shareToken) {
+        returnPathRef.current = `/share/${encodeURIComponent(shareToken)}`;
+        await logout();
+        navigate('/login');
+      }
+    },
+  });
+
+  const openLoginForShare = () => {
+    if (!shareToken) return;
+    returnPathRef.current = `/share/${encodeURIComponent(shareToken)}`;
+    navigate('/login');
+  };
+
+  const finishAuth = (payload: { accessToken: string; user?: UserDto | null }) => {
+    setSession({ accessToken: payload.accessToken, user: payload.user ?? null });
+    const next = returnPathRef.current ?? '/';
+    returnPathRef.current = null;
+    navigate(next, { replace: true });
+  };
 
   let pageContent;
-  if (status === 'loading') {
+  if (shareToken) {
+    const copyError = copySharedMutation.isError && !(copySharedMutation.error instanceof AuthRequiredError)
+      ? copySharedMutation.error.message
+      : null;
+    pageContent = (
+      <SharedExamPage
+        exam={sharedExamQuery.data ?? null}
+        isLoading={sharedExamQuery.isLoading}
+        error={sharedExamQuery.isError ? sharedExamQuery.error.message : null}
+        isCopying={copySharedMutation.isPending}
+        copyError={copyError}
+        onCopy={() => {
+          if (status !== 'authenticated' || !accessToken) {
+            openLoginForShare();
+            return;
+          }
+          copySharedMutation.mutate(shareToken);
+        }}
+      />
+    );
+  } else if (status === 'loading') {
     pageContent = (
       <div
         role="status"
-        className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-zinc-500"
+        className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-fg-muted"
       >
         <Loader2 aria-hidden="true" className="size-4 animate-spin" />
         Проверяем сессию…
@@ -251,7 +514,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="status"
-          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-zinc-500"
+          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-fg-muted"
         >
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           Загружаем экзамены…
@@ -261,25 +524,25 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="alert"
-          className="mx-auto max-w-md rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700"
+          className="mx-auto max-w-md rounded-xl border border-danger-bd bg-danger-bg p-6 text-center text-sm text-danger-fg"
         >
           {examsQuery.error.message}
         </div>
       );
     } else if (!activeExam) {
       pageContent = (
-        <section className="animate-enter mx-auto max-w-xl rounded-xl border border-zinc-200 bg-zinc-50/60 p-8 text-center">
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-950">
+        <section className="animate-enter mx-auto max-w-xl rounded-xl border border-border bg-surface p-8 text-center">
+          <h1 className="text-xl font-semibold tracking-tight text-fg">
             Добро пожаловать{user ? `, ${user.email}` : ''}
           </h1>
-          <p className="mt-2 text-sm text-zinc-500">
+          <p className="mt-2 text-sm text-fg-secondary">
             У вас пока нет экзаменов. Добавьте первый предмет и список билетов, чтобы отслеживать прогресс подготовки.
           </p>
           <div className="mt-6 flex justify-center">
             <button
               type="button"
               onClick={() => setCreateDialogOpen(true)}
-              className="spring-btn inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+              className="spring-btn inline-flex items-center gap-2 rounded-lg bg-cta px-4 py-2 text-sm font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
             >
               <Plus aria-hidden="true" className="size-4" />
               Новый экзамен
@@ -291,7 +554,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="status"
-          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-zinc-500"
+          className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-fg-muted"
         >
           <Loader2 aria-hidden="true" className="size-4 animate-spin" />
           Загружаем билеты…
@@ -301,11 +564,134 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       pageContent = (
         <div
           role="alert"
-          className="mx-auto max-w-md rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700"
+          className="mx-auto max-w-md rounded-xl border border-danger-bd bg-danger-bg p-6 text-center text-sm text-danger-fg"
         >
           {examDetailsQuery.error.message}
         </div>
       );
+    } else if (activeTicketId) {
+      if (ticketDetailsQuery.isLoading) {
+        pageContent = (
+          <div
+            role="status"
+            className="mx-auto flex max-w-sm items-center justify-center gap-2 py-12 text-sm text-fg-muted"
+          >
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            Загружаем билет…
+          </div>
+        );
+      } else if (ticketDetailsQuery.isError || !ticketDetailsQuery.data) {
+        pageContent = (
+          <div className="mx-auto max-w-md space-y-4 text-center">
+            <div
+              role="alert"
+              className="rounded-xl border border-danger-bd bg-danger-bg p-6 text-sm text-danger-fg"
+            >
+              {ticketDetailsQuery.error?.message ?? 'Не удалось загрузить билет.'}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedTicketId(null)}
+              className="spring-btn rounded-lg border border-border bg-surface px-4 py-2 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg"
+            >
+              Назад к списку
+            </button>
+          </div>
+        );
+      } else {
+        const currentTicket = ticketDetailsQuery.data;
+        const prevTicket = activeTicketIndex > 0 ? examTickets[activeTicketIndex - 1] ?? null : null;
+        const nextTicket =
+          activeTicketIndex >= 0 && activeTicketIndex < examTickets.length - 1
+            ? examTickets[activeTicketIndex + 1] ?? null
+            : null;
+
+        const resetTicketMutations = () => {
+          updateTicketContentMutation.reset();
+          generateAiNotesMutation.reset();
+          generateAiQuestionsMutation.reset();
+        };
+
+        const aiError = generateAiNotesMutation.isError
+          ? generateAiNotesMutation.error.message
+          : generateAiQuestionsMutation.isError
+            ? generateAiQuestionsMutation.error.message
+            : null;
+
+        pageContent = (
+          <TicketPage
+            key={currentTicket.id}
+            ticket={currentTicket}
+            totalTickets={examTickets.length}
+            hasPrev={Boolean(prevTicket)}
+            hasNext={Boolean(nextTicket)}
+            isSaving={updateTicketContentMutation.isPending}
+            saveError={
+              updateTicketContentMutation.isError
+                ? updateTicketContentMutation.error.message
+                : null
+            }
+            aiStatus={aiStatusQuery.data ?? null}
+            aiStatusError={aiStatusQuery.isError ? aiStatusQuery.error.message : null}
+            aiError={aiError}
+            isGeneratingNotes={
+              generateAiNotesMutation.isPending &&
+              generateAiNotesMutation.variables?.ticketId === currentTicket.id
+            }
+            isGeneratingQuestions={
+              generateAiQuestionsMutation.isPending &&
+              generateAiQuestionsMutation.variables === currentTicket.id
+            }
+            hotkeysDisabled={
+              Boolean(ticketPendingDelete) ||
+              createDialogOpen ||
+              editExamDialogOpen ||
+              deleteDialogOpen
+            }
+            onBack={() => {
+              resetTicketMutations();
+              setSelectedTicketId(null);
+            }}
+            onPrev={() => {
+              if (prevTicket) {
+                resetTicketMutations();
+                setSelectedTicketId(prevTicket.id);
+              }
+            }}
+            onNext={() => {
+              if (nextTicket) {
+                resetTicketMutations();
+                setSelectedTicketId(nextTicket.id);
+              }
+            }}
+            onUpdateTicket={(input) =>
+              updateTicketContentMutation.mutateAsync({ ticketId: currentTicket.id, input })
+            }
+            onMarkDoneAndNext={async (input) => {
+              if (input) {
+                await updateTicketContentMutation.mutateAsync({
+                  ticketId: currentTicket.id,
+                  input,
+                });
+              }
+              resetTicketMutations();
+              setSelectedTicketId(nextTicket ? nextTicket.id : null);
+            }}
+            onDeleteTicket={() => {
+              deleteTicketMutation.reset();
+              setTicketPendingDelete(currentTicket);
+            }}
+            onGenerateAiNotes={(mode) => {
+              generateAiQuestionsMutation.reset();
+              generateAiNotesMutation.mutate({ ticketId: currentTicket.id, mode });
+            }}
+            onGenerateAiQuestions={() => {
+              generateAiNotesMutation.reset();
+              generateAiQuestionsMutation.mutate(currentTicket.id);
+            }}
+          />
+        );
+      }
     } else {
       const details = examDetailsQuery.data;
       pageContent = (
@@ -319,9 +705,41 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           onStatusChange={(ticketId, nextStatus) =>
             updateTicketMutation.mutate({ ticketId, nextStatus })
           }
+          onOpenTicket={(ticketId) => {
+            updateTicketContentMutation.reset();
+            generateAiNotesMutation.reset();
+            generateAiQuestionsMutation.reset();
+            setSelectedTicketId(ticketId);
+          }}
+          onEditExam={() => {
+            updateExamMutation.reset();
+            setEditExamDialogOpen(true);
+          }}
           onDeleteExam={() => {
             deleteExamMutation.reset();
             setDeleteDialogOpen(true);
+          }}
+          shareToken={details?.exam.shareToken ?? null}
+          sharePending={enableShareMutation.isPending || disableShareMutation.isPending}
+          shareError={
+            enableShareMutation.isError
+              ? enableShareMutation.error.message
+              : disableShareMutation.isError
+                ? disableShareMutation.error.message
+                : null
+          }
+          onEnableShare={() => {
+            disableShareMutation.reset();
+            if (activeExamId) enableShareMutation.mutate(activeExamId);
+          }}
+          onDisableShare={() => {
+            enableShareMutation.reset();
+            if (activeExamId) disableShareMutation.mutate(activeExamId);
+          }}
+          onAddTickets={() => setAddTicketsTarget({ examId: activeExam.id, accessToken })}
+          onDeleteTicket={(ticket) => {
+            deleteTicketMutation.reset();
+            setTicketPendingDelete(ticket);
           }}
         />
       );
@@ -330,7 +748,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     pageContent = (
       <>
         <div className="mx-auto mb-8 max-w-sm text-center">
-          <h1 className="text-balance text-2xl font-bold tracking-tight text-zinc-950">
+          <h1 className="text-balance text-2xl font-bold tracking-tight text-fg">
             Трекер подготовки к сессии
           </h1>
         </div>
@@ -339,8 +757,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             onNavigateLogin={() => navigate('/login')}
             onSuccess={(payload) => {
               if (payload.accessToken) {
-                setSession({ accessToken: payload.accessToken, user: payload.user });
-                navigate('/', { replace: true });
+                finishAuth({ accessToken: payload.accessToken, user: payload.user });
               }
             }}
           />
@@ -348,8 +765,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           <LoginForm
             onNavigateRegister={() => navigate('/register')}
             onSuccess={(payload) => {
-              setSession({ accessToken: payload.accessToken, user: payload.user });
-              navigate('/', { replace: true });
+              finishAuth(payload);
             }}
           />
         )}
@@ -358,63 +774,96 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-white text-zinc-950 antialiased">
+    <div className="min-h-screen bg-page text-fg antialiased">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-10 focus:rounded-md focus:bg-zinc-950 focus:px-3 focus:py-1 focus:text-sm focus:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-2 focus:z-20 focus:rounded-md focus:bg-cta focus:px-3 focus:py-1 focus:text-sm focus:text-cta-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
       >
         К основному содержимому
       </a>
-      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white">
+      <header className="topbar-glass sticky top-0 z-10 border-b border-border backdrop-blur">
         <div className="mx-auto flex h-12 max-w-3xl items-center justify-between gap-2 px-4 text-sm font-medium sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
             <a
               href="/"
               onClick={(event) => {
                 event.preventDefault();
+                updateTicketContentMutation.reset();
+                setSelectedTicketId(null);
                 navigate(status === 'authenticated' ? '/' : '/login');
               }}
-              className="flex shrink-0 items-center gap-2 text-zinc-950 hover:text-zinc-700"
+              className="flex shrink-0 items-center gap-2 text-fg hover:text-fg-secondary"
             >
-              <BookOpen aria-hidden="true" className="size-4 text-zinc-500" />
+              <BookOpen aria-hidden="true" className="size-4 text-fg-muted" />
               Сессия
             </a>
-            {status === 'authenticated' && activeExam && (
+            {status === 'authenticated' && !shareToken && activeExam && (
               <>
-                <span aria-hidden="true" className="text-zinc-300">
+                <span aria-hidden="true" className="text-fg-muted">
                   /
                 </span>
-                <span className="truncate text-zinc-600">{activeExam.title}</span>
+                {activeTicketSummary ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateTicketContentMutation.reset();
+                      setSelectedTicketId(null);
+                    }}
+                    className="truncate text-fg-secondary hover:text-fg hover:underline"
+                  >
+                    {activeExam.title}
+                  </button>
+                ) : (
+                  <span className="truncate text-fg-secondary">{activeExam.title}</span>
+                )}
+              </>
+            )}
+            {status === 'authenticated' && activeTicketSummary && (
+              <>
+                <span aria-hidden="true" className="text-fg-muted">
+                  /
+                </span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-fg">
+                  #{String(activeTicketSummary.orderIndex).padStart(2, '0')}
+                </span>
               </>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             {status !== 'authenticated' && (
-              <span role="status" className="text-xs font-normal text-zinc-500">
+              <span role="status" className="text-xs font-normal text-fg-muted">
                 {healthStatus[health.status]}
               </span>
             )}
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
             {status === 'authenticated' && (
               <>
                 <ExamSwitcher
                   exams={exams}
                   activeExamId={activeExamId}
-                  onSelect={(examId) => setSelectedExamId(examId)}
+                  onSelect={(examId) => {
+                    setAddTicketsTarget(null);
+                    setSelectedExamId(examId);
+                    setSelectedTicketId(null);
+                  }}
                 />
                 <button
                   type="button"
                   onClick={() => setCreateDialogOpen(true)}
-                  className="spring-btn inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+                  className="spring-btn inline-flex items-center gap-1 rounded-md bg-cta px-2.5 py-1 text-xs font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
                   <span className="hidden sm:inline">Новый экзамен</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => void logout()}
+                  onClick={() => {
+                    setAddTicketsTarget(null);
+                    void logout();
+                  }}
                   aria-label="Выйти из аккаунта"
-                  className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+                  className="spring-btn inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                 >
                   <LogOut aria-hidden="true" className="size-3.5" />
                   <span className="hidden sm:inline">Выйти</span>
@@ -432,10 +881,25 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onClose={() => setCreateDialogOpen(false)}
         accessToken={accessToken}
         onCreated={(created) => {
+          setAddTicketsTarget(null);
           setSelectedExamId(created.id);
+          setSelectedTicketId(null);
           void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
         }}
       />
+      {status === 'authenticated' && activeExam && examDetailsQuery.data &&
+        addTicketsTarget?.examId === activeExam.id && addTicketsTarget.accessToken === accessToken && (
+          <AddTicketsDialog
+            key={`${addTicketsTarget.examId}:${addTicketsTarget.accessToken}`}
+            exam={examDetailsQuery.data.exam}
+            lastOrderIndex={examDetailsQuery.data.tickets.reduce((max, ticket) => Math.max(max, ticket.orderIndex), 0)}
+            accessToken={accessToken}
+            onClose={() => setAddTicketsTarget((current) => current === addTicketsTarget ? null : current)}
+            onAdded={() => {
+              void queryClient.invalidateQueries({ queryKey: ['exam', addTicketsTarget.examId, addTicketsTarget.accessToken] });
+            }}
+          />
+        )}
       <DeleteExamDialog
         open={deleteDialogOpen && Boolean(activeExam)}
         examTitle={activeExam?.title ?? ''}
@@ -445,6 +909,35 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onConfirm={() => {
           if (activeExam) {
             deleteExamMutation.mutate(activeExam.id);
+          }
+        }}
+      />
+      <EditExamDialog
+        open={editExamDialogOpen && Boolean(activeExam)}
+        exam={examDetailsQuery.data?.exam ?? activeExam}
+        isSaving={updateExamMutation.isPending}
+        error={updateExamMutation.isError ? updateExamMutation.error.message : null}
+        onClose={() => setEditExamDialogOpen(false)}
+        onSave={(input) => {
+          if (activeExam) {
+            updateExamMutation.mutate({ examId: activeExam.id, input });
+          }
+        }}
+      />
+      <DeleteTicketDialog
+        open={Boolean(ticketPendingDelete)}
+        ticketNumber={
+          ticketPendingDelete
+            ? `#${String(ticketPendingDelete.orderIndex).padStart(2, '0')}`
+            : ''
+        }
+        ticketTitle={ticketPendingDelete?.title ?? ''}
+        isDeleting={deleteTicketMutation.isPending}
+        error={deleteTicketMutation.isError ? deleteTicketMutation.error.message : null}
+        onClose={() => setTicketPendingDelete(null)}
+        onConfirm={() => {
+          if (ticketPendingDelete) {
+            deleteTicketMutation.mutate(ticketPendingDelete.id);
           }
         }}
       />

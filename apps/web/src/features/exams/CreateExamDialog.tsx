@@ -138,7 +138,7 @@ export function CreateExamDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
       onClick={(event) => {
         if (event.target === event.currentTarget && !mutation.isPending) {
           onClose();
@@ -149,17 +149,17 @@ export function CreateExamDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-exam-dialog-title"
-        className="animate-enter w-full max-w-xl rounded-xl border border-zinc-200 bg-white p-6 shadow-lg"
+        className="animate-enter w-full max-w-xl rounded-xl border border-border bg-surface p-6 shadow-xl"
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <h2
               id="create-exam-dialog-title"
-              className="text-lg font-semibold tracking-tight text-zinc-950"
+              className="text-lg font-semibold tracking-tight text-fg"
             >
               Новый экзамен
             </h2>
-            <p className="mt-0.5 text-sm text-zinc-500">
+            <p className="mt-0.5 text-sm text-fg-secondary">
               Укажите предмет, дату и вставьте список вопросов — нумерация очистится автоматически.
             </p>
           </div>
@@ -168,7 +168,7 @@ export function CreateExamDialog({
             onClick={onClose}
             disabled={mutation.isPending}
             aria-label="Закрыть окно"
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+            className="rounded-md p-1.5 text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
           >
             <X aria-hidden="true" className="size-4" />
           </button>
@@ -177,7 +177,7 @@ export function CreateExamDialog({
         <form noValidate onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="exam-title" className="block text-sm font-medium text-zinc-950">
+              <label htmlFor="exam-title" className="block text-sm font-medium text-fg">
                 Предмет
               </label>
               <input
@@ -189,25 +189,25 @@ export function CreateExamDialog({
                 onChange={(event) => updateField('title', event.target.value)}
                 aria-invalid={Boolean(errors.title)}
                 aria-describedby={errors.title ? 'exam-title-error' : undefined}
-                className={`mt-1.5 w-full rounded-lg border bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
-                  errors.title ? 'border-red-500' : 'border-zinc-200 hover:border-zinc-300'
+                className={`mt-1.5 w-full rounded-lg border bg-surface-elevated px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                  errors.title ? 'border-danger-solid' : 'border-border hover:border-fg-muted'
                 }`}
               />
               {errors.title && (
-                <p id="exam-title-error" role="alert" className="mt-1.5 text-xs text-red-600">
+                <p id="exam-title-error" role="alert" className="mt-1.5 text-xs text-danger-fg">
                   {errors.title}
                 </p>
               )}
             </div>
 
             <div>
-              <label htmlFor="exam-date" className="block text-sm font-medium text-zinc-950">
+              <label htmlFor="exam-date" className="block text-sm font-medium text-fg">
                 Дата сдачи
               </label>
               <div className="relative mt-1.5">
                 <Calendar
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400"
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-muted"
                 />
                 <input
                   id="exam-date"
@@ -219,13 +219,13 @@ export function CreateExamDialog({
                   onChange={(event) => updateField('examDate', event.target.value)}
                   aria-invalid={Boolean(errors.examDate)}
                   aria-describedby={errors.examDate ? 'exam-date-error' : undefined}
-                  className={`w-full rounded-lg border bg-white py-2 pl-9 pr-3 font-mono text-sm text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
-                    errors.examDate ? 'border-red-500' : 'border-zinc-200 hover:border-zinc-300'
+                  className={`w-full rounded-lg border bg-surface-elevated py-2 pl-9 pr-3 font-mono text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                    errors.examDate ? 'border-danger-solid' : 'border-border hover:border-fg-muted'
                   }`}
                 />
               </div>
               {errors.examDate && (
-                <p id="exam-date-error" role="alert" className="mt-1.5 text-xs text-red-600">
+                <p id="exam-date-error" role="alert" className="mt-1.5 text-xs text-danger-fg">
                   {errors.examDate}
                 </p>
               )}
@@ -234,10 +234,10 @@ export function CreateExamDialog({
 
           <div>
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="exam-tickets" className="block text-sm font-medium text-zinc-950">
+              <label htmlFor="exam-tickets" className="block text-sm font-medium text-fg">
                 Список билетов
               </label>
-              <span className="font-mono text-xs tabular-nums text-zinc-500">
+              <span className="font-mono text-xs tabular-nums text-fg-muted">
                 Распознано: {parsedTickets.length}
               </span>
             </div>
@@ -250,27 +250,27 @@ export function CreateExamDialog({
               onChange={(event) => updateField('rawTicketsText', event.target.value)}
               aria-invalid={Boolean(errors.rawTicketsText)}
               aria-describedby={errors.rawTicketsText ? 'exam-tickets-error' : undefined}
-              className={`mt-1.5 w-full resize-y rounded-lg border bg-white px-3 py-2 text-sm text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
-                errors.rawTicketsText ? 'border-red-500' : 'border-zinc-200 hover:border-zinc-300'
+              className={`mt-1.5 w-full resize-y rounded-lg border bg-surface-elevated px-3 py-2 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                errors.rawTicketsText ? 'border-danger-solid' : 'border-border hover:border-fg-muted'
               }`}
             />
             {errors.rawTicketsText && (
-              <p id="exam-tickets-error" role="alert" className="mt-1.5 text-xs text-red-600">
+              <p id="exam-tickets-error" role="alert" className="mt-1.5 text-xs text-danger-fg">
                 {errors.rawTicketsText}
               </p>
             )}
           </div>
 
           {parsedTickets.length > 0 && (
-            <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-zinc-600">
+            <div className="rounded-lg border border-border bg-surface-muted/60 p-3">
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-fg-secondary">
                 <FileText aria-hidden="true" className="size-3.5" />
                 Предпросмотр списка ({parsedTickets.length})
               </div>
-              <ul className="max-h-36 space-y-1 overflow-y-auto pr-1 text-xs text-zinc-700">
+              <ul className="max-h-36 space-y-1 overflow-y-auto pr-1 text-xs text-fg-secondary">
                 {parsedTickets.map((ticket) => (
                   <li key={ticket.orderIndex} className="flex items-baseline gap-2">
-                    <span className="shrink-0 font-mono tabular-nums text-zinc-400">
+                    <span className="shrink-0 font-mono tabular-nums text-fg-muted">
                       {formatTicketNumber(ticket.orderIndex)}
                     </span>
                     <span className="truncate">{ticket.title}</span>
@@ -283,7 +283,7 @@ export function CreateExamDialog({
           {mutation.isError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              className="flex items-start gap-2 rounded-lg border border-danger-bd bg-danger-bg px-3 py-2 text-xs text-danger-fg"
             >
               <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               <span>{mutation.error.message}</span>
@@ -295,14 +295,14 @@ export function CreateExamDialog({
               type="button"
               onClick={onClose}
               disabled={mutation.isPending}
-              className="spring-btn rounded-lg border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+              className="spring-btn rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
             >
               Отмена
             </button>
             <button
               type="submit"
               disabled={mutation.isPending}
-              className="spring-btn inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+              className="spring-btn inline-flex items-center gap-2 rounded-lg bg-cta px-4 py-2 text-sm font-medium text-cta-fg hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
             >
               {mutation.isPending && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
               {mutation.isPending ? 'Создаём…' : 'Создать экзамен'}

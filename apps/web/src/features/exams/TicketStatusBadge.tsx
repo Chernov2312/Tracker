@@ -44,14 +44,18 @@ export function TicketStatusBadge({
   }, [open]);
 
   return (
-    <div ref={containerRef} className="relative inline-block shrink-0">
+    <div
+      ref={containerRef}
+      className="relative inline-block shrink-0"
+      onClick={(event) => event.stopPropagation()}
+    >
       <button
         type="button"
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className={`spring-btn inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${meta.badgeClass}`}
+        className={`spring-btn inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${meta.badgeClass}`}
       >
         <span aria-hidden="true" className={`size-1.5 rounded-full ${meta.dotClass}`} />
         {meta.label}
@@ -60,7 +64,7 @@ export function TicketStatusBadge({
       {open && (
         <div
           role="menu"
-          className="animate-enter absolute right-0 top-full z-20 mt-1.5 w-40 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg"
+          className="animate-enter absolute right-0 top-full z-20 mt-1.5 w-40 rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {TICKET_STATUS_LIST.map((item) => {
             const selected = item.value === status;
@@ -76,13 +80,13 @@ export function TicketStatusBadge({
                     onChange(item.value);
                   }
                 }}
-                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs text-zinc-800 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+                className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs text-fg hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
               >
                 <span className="flex items-center gap-2">
                   <span aria-hidden="true" className={`size-2 rounded-full ${item.dotClass}`} />
                   {item.label}
                 </span>
-                {selected && <Check aria-hidden="true" className="size-3.5 text-zinc-600" />}
+                {selected && <Check aria-hidden="true" className="size-3.5 text-fg-secondary" />}
               </button>
             );
           })}

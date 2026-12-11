@@ -20,6 +20,7 @@ describe('App', () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('Проверяем подключение');
     expect(html).toContain('Проверяем сессию');
+    expect(html).toContain('Переключить на тёмную тему');
   });
 
   it('redirects unauthenticated users on private routes to the login form', () => {
@@ -42,6 +43,16 @@ describe('App', () => {
     expect(html).toContain('id="register-password"');
     expect(html).toContain('id="register-confirm-password"');
     expect(html).toContain('Создать аккаунт');
+  });
+
+  it('keeps a public share link open without a session', () => {
+    const html = renderApp({
+      initialPath: '/share/public-token-public-token',
+      initialAuthStatus: 'unauthenticated',
+    });
+
+    expect(html).toContain('Открываем экзамен');
+    expect(html).not.toContain('id="login-email"');
   });
 
   it('renders the protected workspace, create exam button, and logout button for authenticated users', () => {
