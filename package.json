@@ -13,11 +13,13 @@
     "typecheck": "npm run typecheck --workspaces",
     "pretest": "npm run build -w @tracker/shared",
     "test": "npm test --workspaces",
+    "test:coverage": "vitest run --config vitest.coverage.mts --coverage",
     "pretest:integration": "npm run build -w @tracker/shared",
     "test:integration": "npm run test:integration -w @tracker/api"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@vitest/coverage-v8": "4.1.12",
     "concurrently": "^9.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",

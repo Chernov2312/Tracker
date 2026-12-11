@@ -22,11 +22,15 @@ describe('AI providers', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('requests JSON completions with the expected token budgets and server key', async () => {
+  it.each([
+    [undefined, 'openrouter/free'],
+    ['deepseek/deepseek-v4.1-flash-1017', 'openrouter/free'],
+    ['vendor/model:free', 'vendor/model:free'],
+  ])('requests free JSON completions with model setting %s', async (configuredModel, expectedModel) => {
     const request = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(completion(JSON.stringify({ notes: '# Integrals' })))
       .mockResolvedValueOnce(completion(JSON.stringify({ questions: [pair, pair, pair, pair] })));
-    const config = createAiConfig({ ...remoteEnv, OPENROUTER_MODEL: 'deepseek/custom-flash' }, request);
+    const config = createAiConfig({ ...remoteEnv, OPENROUTER_MODEL: configuredModel }, request);
 
     expect(await config.generator!.notes(topic)).toBe('# Integrals');
     expect(await config.generator!.questions(topic, 4)).toHaveLength(4);
@@ -37,7 +41,12 @@ describe('AI providers', () => {
     });
     expect(calls.map(({ max_tokens }) => max_tokens)).toEqual([1200, 900]);
     for (const body of calls) {
-      expect(body).toMatchObject({ model: 'deepseek/custom-flash', response_format: { type: 'json_object' } });
+      expect(body).toMatchObject({
+        model: expectedModel,
+        provider: { max_price: { prompt: 0, completion: 0, request: 0 }, require_parameters: true },
+        reasoning: { enabled: false },
+        response_format: { type: 'json_object' },
+      });
       expect(JSON.parse(body.messages[1].content)).toEqual(topic);
     }
   });

@@ -52,6 +52,8 @@ docker compose -f docker-compose.deploy.yml -f docker-compose.deploy.https.yml e
 
 GitHub Actions запускает проверки при push в `main` и ветки `hack_tm3-*` и при pull request в `main`. Workflow `ci.yml` вызывает `ci_typescript.yml` для проверки типов и сборки и `ci_linter_test.yml` для линтинга и тестов. При push в `main` оба прогона должны пройти, чтобы запустился `cd_deploy.yml`.
 
+CI требует не менее 80% покрытия строк по `apps/api/src`, `apps/web/src` и `packages/shared/src` в общем прогоне модульных и интеграционных тестов. Покрытие учитывает и файлы, которые тесты не импортируют.
+
 В GitHub Environment `production.env` настройте следующие значения.
 
 | Имя | Значение |
@@ -66,7 +68,7 @@ GitHub Actions запускает проверки при push в `main` и ве
 
 ## Локальная разработка
 
-`npm run dev` и локальный Compose по умолчанию используют `mock` для генерации без ключа. Compose для выкладки по умолчанию использует `disabled`. Для OpenRouter укажите `AI_PROVIDER=openrouter` и `OPENROUTER_API_KEY` в серверном окружении. `OPENROUTER_MODEL` меняет модель. `AI_DAILY_LIMIT_PER_USER` задаёт лимит на пользователя за день по UTC, по умолчанию 20. [Модель DeepSeek Flash по умолчанию](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017)
+`npm run dev` и локальный Compose по умолчанию используют `mock` для генерации без ключа. Compose для выкладки по умолчанию использует `disabled`. Для OpenRouter укажите `AI_PROVIDER=openrouter` и `OPENROUTER_API_KEY` в серверном окружении. По умолчанию `openrouter/free` выбирает доступную бесплатную модель. В `OPENROUTER_MODEL` можно указать конкретную модель с суффиксом `:free`. При других значениях используется `openrouter/free`. Для каждого запроса допустимая цена равна нулю. `AI_DAILY_LIMIT_PER_USER` задаёт лимит на пользователя за день по UTC, по умолчанию 20. [Бесплатный маршрутизатор OpenRouter](https://openrouter.ai/docs/guides/routing/routers/free-router)
 
 Потребуются Node.js ветки 22 начиная с 22.13 или Node.js 24 и новее, npm, PostgreSQL и ключи JWT в корневом `.env`. Для запуска базы через Docker используйте `docker compose up -d --wait db`. При использовании собственной базы укажите её адрес в `DATABASE_URL`.
 
@@ -98,6 +100,8 @@ npm test
 ```sh
 npm run test:integration
 ```
+
+Чтобы проверить порог CI локально, запустите `npm run test:coverage` с работающим Docker.
 
 Тесты схемы, регистрации и обновления JWT поднимают временный PostgreSQL 17 через Testcontainers, применяют миграции Drizzle и удаляют контейнеры после прогона.
 
