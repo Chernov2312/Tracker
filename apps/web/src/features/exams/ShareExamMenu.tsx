@@ -23,10 +23,11 @@ export function sharePageUrl(token: string): string {
 
 export function ShareExamMenu({ shareToken, pending, error, onEnable, onDisable }: ShareExamMenuProps) {
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const switchId = useId();
   const enabled = shareToken !== null;
+  const copied = shareToken !== null && copiedToken === shareToken;
 
   useEffect(() => {
     if (!open) return;
@@ -34,10 +35,14 @@ export function ShareExamMenu({ shareToken, pending, error, onEnable, onDisable 
     const handlePointerDown = (event: MouseEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) {
         setOpen(false);
+        setCopiedToken(null);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        setCopiedToken(null);
+      }
     };
 
     document.addEventListener('mousedown', handlePointerDown);
@@ -53,9 +58,9 @@ export function ShareExamMenu({ shareToken, pending, error, onEnable, onDisable 
     const url = sharePageUrl(shareToken);
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
+      setCopiedToken(shareToken);
     } catch {
-      setCopied(false);
+      setCopiedToken(null);
     }
   }
 
@@ -65,7 +70,12 @@ export function ShareExamMenu({ shareToken, pending, error, onEnable, onDisable 
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() =>
+          setOpen((prev) => {
+            if (prev) setCopiedToken(null);
+            return !prev;
+          })
+        }
         className="spring-btn inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
       >
         <Link2 aria-hidden="true" className="size-3.5" />

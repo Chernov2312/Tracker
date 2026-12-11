@@ -1,7 +1,7 @@
 import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
-import { Calendar, ChevronRight, Clock, LayoutGrid, List, Pencil, Search, Trash2 } from 'lucide-react';
-import { ShareExamMenu } from './ShareExamMenu.js';
+import { Calendar, ChevronRight, Clock, LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ShareExamMenu } from './ShareExamMenu.js';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
 import {
@@ -21,6 +21,7 @@ interface ExamTrackerPageProps {
   onOpenTicket?: (ticketId: string) => void;
   onEditExam?: () => void;
   onDeleteExam?: () => void;
+  onAddTickets?: () => void;
   onDeleteTicket?: (ticket: TicketDto) => void;
   shareToken?: string | null;
   sharePending?: boolean;
@@ -55,6 +56,7 @@ export function ExamTrackerPage({
   onOpenTicket,
   onEditExam,
   onDeleteExam,
+  onAddTickets,
   onDeleteTicket,
   shareToken = null,
   sharePending = false,
@@ -228,7 +230,7 @@ export function ExamTrackerPage({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search
               aria-hidden="true"
@@ -269,6 +271,16 @@ export function ExamTrackerPage({
               <LayoutGrid aria-hidden="true" className="size-3.5" />
             </button>
           </div>
+          {onAddTickets && (
+            <button
+              type="button"
+              onClick={onAddTickets}
+              className="add-tickets-trigger spring-btn inline-flex items-center gap-1.5 rounded-lg border border-(--border) bg-(--surface) px-2.5 py-1.5 text-xs font-medium text-(--text-secondary) hover:bg-(--surface-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text)"
+            >
+              <Plus aria-hidden="true" className="size-3.5" />
+              Добавить билеты
+            </button>
+          )}
         </div>
       </section>
 
