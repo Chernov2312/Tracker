@@ -1,4 +1,4 @@
-import type { TicketDto, TicketStatus } from '@tracker/shared';
+import { calculatePassChance, type TicketDto, type TicketStatus } from '@tracker/shared';
 
 export type TicketFilter = 'all' | TicketStatus;
 
@@ -11,7 +11,7 @@ export interface ExamProgress {
 export function calculateProgress(tickets: readonly Pick<TicketDto, 'status'>[]): ExamProgress {
   const totalTickets = tickets.length;
   const doneTickets = tickets.filter((ticket) => ticket.status === 'done').length;
-  const progressPercent = totalTickets === 0 ? 0 : Math.round((doneTickets / totalTickets) * 100);
+  const progressPercent = calculatePassChance({ totalTickets, doneTickets });
 
   return {
     totalTickets,

@@ -1,6 +1,6 @@
-import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
-import { Calendar, ChevronRight, Clock, LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { calculateStudyPace, type ExamDto, type TicketDto, type TicketStatus } from '@tracker/shared';
+import { Calendar, ChevronRight, Clock, Dices, LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { type Ref, useEffect, useMemo, useRef, useState } from 'react';
 import { ShareExamMenu } from './ShareExamMenu.js';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
@@ -19,6 +19,8 @@ interface ExamTrackerPageProps {
   updateError?: string | null;
   onStatusChange: (ticketId: string, nextStatus: TicketStatus) => void;
   onOpenTicket?: (ticketId: string) => void;
+  onOpenRoulette?: () => void;
+  rouletteButtonRef?: Ref<HTMLButtonElement>;
   onEditExam?: () => void;
   onDeleteExam?: () => void;
   onAddTickets?: () => void;
@@ -54,6 +56,8 @@ export function ExamTrackerPage({
   updateError = null,
   onStatusChange,
   onOpenTicket,
+  onOpenRoulette,
+  rouletteButtonRef,
   onEditExam,
   onDeleteExam,
   onAddTickets,
@@ -71,6 +75,17 @@ export function ExamTrackerPage({
 
   const progress = useMemo(() => calculateProgress(tickets), [tickets]);
   const daysRemaining = useMemo(() => calculateDaysRemaining(exam.examDate), [exam.examDate]);
+  const pace = calculateStudyPace({
+    totalTickets: progress.totalTickets,
+    doneTickets: progress.doneTickets,
+    daysLeft: daysRemaining,
+  });
+  const paceLabel = progress.totalTickets === 0 ? 'Нет билетов'
+    : pace.status === 'completed' ? 'Всё готово' : `~${pace.ticketsPerDay} бил./день`;
+  const paceHint = progress.totalTickets === 0 ? 'Добавьте билеты, чтобы рассчитать темп подготовки.'
+    : pace.status === 'completed' ? 'Все билеты экзамена готовы.'
+    : pace.status === 'urgent' ? `Экзамен сегодня или уже прошёл: подготовьте оставшиеся ${pace.remainingTickets} бил.`
+    : `Чтобы успеть к экзамену, готовьте по ${pace.ticketsPerDay} бил. в день.`;
   const statusCounts = useMemo(() => {
     const counts: Record<TicketFilter, number> = {
       all: tickets.length,
@@ -113,8 +128,19 @@ export function ExamTrackerPage({
         <h1 className="text-balance text-3xl font-bold tracking-tight text-fg">
           {exam.title}
         </h1>
-        {(onEditExam || onDeleteExam || onEnableShare) && (
+        {(onEditExam || onDeleteExam || onEnableShare || onOpenRoulette) && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {onOpenRoulette && (
+              <button
+                ref={rouletteButtonRef}
+                type="button"
+                onClick={onOpenRoulette}
+                className="spring-btn inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              >
+                <Dices aria-hidden="true" className="size-3.5" />
+                Рулетка билетов
+              </button>
+            )}
             {onEnableShare && onDisableShare && (
               <ShareExamMenu
                 shareToken={shareToken}
@@ -170,6 +196,22 @@ export function ExamTrackerPage({
             >
               <Clock aria-hidden="true" className="size-3" />
               {formatDaysLabel(daysRemaining)}
+            </span>
+            <span
+              role="status"
+              aria-label="Темп подготовки"
+              aria-live="polite"
+              title={paceHint}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${
+                pace.status === 'urgent'
+                  ? 'border-[var(--st-rep-bd)] bg-[var(--st-rep-bg)] text-[var(--st-rep-fg)]'
+                  : pace.status === 'completed' && progress.totalTickets > 0
+                    ? 'border-[var(--st-done-bd)] bg-[var(--st-done-bg)] text-[var(--st-done-fg)]'
+                    : 'border-border bg-surface-muted text-fg-secondary'
+              } ${pace.status !== 'completed' ? 'font-mono tabular-nums' : ''}`}
+            >
+              {paceLabel}
+              {pace.status === 'urgent' && <span className="sr-only"> — экзамен сегодня или уже прошёл</span>}
             </span>
           </div>
         </div>

@@ -20,6 +20,7 @@ import { CreateExamDialog } from './features/exams/CreateExamDialog.js';
 import { DeleteExamDialog } from './features/exams/DeleteExamDialog.js';
 import { EditExamDialog } from './features/exams/EditExamDialog.js';
 import { ExamTrackerPage } from './features/exams/ExamTrackerPage.js';
+import { RoulettePage } from './features/roulette/RoulettePage.js';
 import {
   AuthRequiredError,
   copySharedExam,
@@ -162,6 +163,8 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   const shareToken = shareTokenFromPath(path);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [rouletteSession, setRouletteSession] = useState<{ examId: string; accessToken: string | null } | null>(null);
+  const rouletteButtonRef = useRef<HTMLButtonElement>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editExamDialogOpen, setEditExamDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -197,6 +200,8 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       ? selectedExamId
       : (exams[0]?.id ?? null);
   const activeExam = exams.find((exam) => exam.id === activeExamId) ?? null;
+  const rouletteActive = rouletteSession?.examId === activeExamId &&
+    rouletteSession?.accessToken === accessToken;
 
   const examDetailsQuery = useQuery({
     queryKey: ['exam', activeExamId, accessToken],
@@ -344,10 +349,12 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   });
 
   const updateTicketMutation = useMutation({
-    mutationFn: ({ ticketId, nextStatus }: { ticketId: string; nextStatus: TicketStatus }) =>
+    mutationFn: ({ ticketId, nextStatus, accessToken }: {
+      ticketId: string; nextStatus: TicketStatus; examId: string; accessToken: string | null;
+    }) =>
       updateTicketStatus(ticketId, nextStatus, accessToken),
-    onMutate: async ({ ticketId, nextStatus }) => {
-      const queryKey = ['exam', activeExamId, accessToken];
+    onMutate: async ({ ticketId, nextStatus, examId, accessToken }) => {
+      const queryKey = ['exam', examId, accessToken];
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<ExamDetailsResponse>(queryKey);
 
@@ -367,8 +374,8 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         queryClient.setQueryData(context.queryKey, context.previous);
       }
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['exam', activeExamId, accessToken] });
+    onSettled: (_data, _error, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['exam', variables.examId, variables.accessToken] });
     },
   });
 
@@ -382,6 +389,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
       queryClient.setQueryData<ExamDto[]>(['exams', accessToken], remainingExams);
       queryClient.removeQueries({ queryKey: ['exam', deletedExamId, accessToken] });
       setSelectedExamId(remainingExams[0]?.id ?? null);
+      setRouletteSession(null);
       setSelectedTicketId(null);
       setDeleteDialogOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
@@ -452,6 +460,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     mutationFn: (token: string) => copySharedExam(token, accessToken),
     onSuccess: async (examId) => {
       setSelectedExamId(examId);
+      setRouletteSession(null);
       setSelectedTicketId(null);
       await queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
       navigate('/');
@@ -568,6 +577,22 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         >
           {examDetailsQuery.error.message}
         </div>
+      );
+    } else if (rouletteActive) {
+      pageContent = (
+        <RoulettePage
+          key={`${activeExam.id}:${accessToken}`}
+          exam={examDetailsQuery.data?.exam ?? activeExam}
+          tickets={examTickets}
+          accessToken={accessToken}
+          onBack={() => {
+            setRouletteSession(null);
+            requestAnimationFrame(() => rouletteButtonRef.current?.focus());
+          }}
+          onRate={async (ticketId, nextStatus) => {
+            await updateTicketMutation.mutateAsync({ ticketId, nextStatus, examId: activeExam.id, accessToken });
+          }}
+        />
       );
     } else if (activeTicketId) {
       if (ticketDetailsQuery.isLoading) {
@@ -703,8 +728,13 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           }
           updateError={updateTicketMutation.isError ? updateTicketMutation.error.message : null}
           onStatusChange={(ticketId, nextStatus) =>
-            updateTicketMutation.mutate({ ticketId, nextStatus })
+            updateTicketMutation.mutate({ ticketId, nextStatus, examId: activeExam.id, accessToken })
           }
+          rouletteButtonRef={rouletteButtonRef}
+          onOpenRoulette={() => {
+            setSelectedTicketId(null);
+            setRouletteSession({ examId: activeExam.id, accessToken });
+          }}
           onOpenTicket={(ticketId) => {
             updateTicketContentMutation.reset();
             generateAiNotesMutation.reset();
@@ -788,6 +818,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               href="/"
               onClick={(event) => {
                 event.preventDefault();
+                setRouletteSession(null);
                 updateTicketContentMutation.reset();
                 setSelectedTicketId(null);
                 navigate(status === 'authenticated' ? '/' : '/login');
@@ -798,15 +829,16 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               Сессия
             </a>
             {status === 'authenticated' && !shareToken && activeExam && (
-              <>
+              <span className={rouletteActive ? 'hidden min-w-0 items-center gap-2 sm:flex' : 'contents'}>
                 <span aria-hidden="true" className="text-fg-muted">
                   /
                 </span>
-                {activeTicketSummary ? (
+                {activeTicketSummary || rouletteActive ? (
                   <button
                     type="button"
                     onClick={() => {
                       updateTicketContentMutation.reset();
+                      setRouletteSession(null);
                       setSelectedTicketId(null);
                     }}
                     className="truncate text-fg-secondary hover:text-fg hover:underline"
@@ -816,7 +848,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 ) : (
                   <span className="truncate text-fg-secondary">{activeExam.title}</span>
                 )}
-              </>
+              </span>
             )}
             {status === 'authenticated' && activeTicketSummary && (
               <>
@@ -827,6 +859,12 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   #{String(activeTicketSummary.orderIndex).padStart(2, '0')}
                 </span>
               </>
+            )}
+            {status === 'authenticated' && rouletteActive && (
+              <span className="hidden items-center gap-2 sm:flex">
+                <span aria-hidden="true" className="text-fg-muted">/</span>
+                <span className="text-xs text-fg">Рулетка</span>
+              </span>
             )}
           </div>
 
@@ -843,6 +881,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   exams={exams}
                   activeExamId={activeExamId}
                   onSelect={(examId) => {
+                    setRouletteSession(null);
                     setAddTicketsTarget(null);
                     setSelectedExamId(examId);
                     setSelectedTicketId(null);
@@ -860,6 +899,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   type="button"
                   onClick={() => {
                     setAddTicketsTarget(null);
+                    setRouletteSession(null);
                     void logout();
                   }}
                   aria-label="Выйти из аккаунта"
@@ -881,6 +921,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onClose={() => setCreateDialogOpen(false)}
         accessToken={accessToken}
         onCreated={(created) => {
+          setRouletteSession(null);
           setAddTicketsTarget(null);
           setSelectedExamId(created.id);
           setSelectedTicketId(null);
