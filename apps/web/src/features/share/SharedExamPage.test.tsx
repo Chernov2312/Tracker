@@ -40,4 +40,19 @@ describe('SharedExamPage', () => {
     expect(html).toContain('Ссылка недействительна или доступ закрыт.');
     expect(html).not.toContain('Скопировать себе');
   });
+
+  it('shows an empty state when a shared exam has no tickets', () => {
+    const html = renderToStaticMarkup(
+      <SharedExamPage
+        exam={{ exam: { title: 'Пустой экзамен', examDate: '2027-01-15', ticketCount: 0 }, tickets: [] }}
+        isLoading={false}
+        error={null}
+        isCopying={false}
+        copyError={null}
+        onCopy={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('В этом экзамене пока нет билетов.');
+  });
 });

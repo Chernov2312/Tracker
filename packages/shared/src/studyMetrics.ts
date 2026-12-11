@@ -12,7 +12,7 @@ export interface StudyPace {
 
 /** Counts are nonnegative integers with done <= total; daysLeft is a signed integer. */
 export function calculateStudyPace({ totalTickets, doneTickets, daysLeft }: StudyPaceInput): StudyPace {
-  const remainingTickets = totalTickets - doneTickets;
+  const remainingTickets = Math.max(0, totalTickets - doneTickets);
   if (remainingTickets === 0) {
     return { remainingTickets, ticketsPerDay: 0, status: 'completed' };
   }
@@ -24,5 +24,6 @@ export function calculateStudyPace({ totalTickets, doneTickets, daysLeft }: Stud
 
 /** Counts follow the same domain as StudyPaceInput; an empty exam has zero chance. */
 export function calculatePassChance({ totalTickets, doneTickets }: Pick<StudyPaceInput, 'totalTickets' | 'doneTickets'>): number {
-  return totalTickets === 0 ? 0 : Math.round((doneTickets / totalTickets) * 100);
+  if (totalTickets <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round((doneTickets / totalTickets) * 100)));
 }

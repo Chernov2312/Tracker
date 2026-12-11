@@ -81,51 +81,57 @@ export function SharedExamPage({
         </div>
       </section>
 
-      <ol className="space-y-2">
-        {exam.tickets.map((ticket) => {
-          const hasNotes = ticket.notes.trim().length > 0;
-          const hasQuestions = ticket.selfCheckItems.length > 0;
-          return (
-            <li key={ticket.orderIndex} className="rounded-xl border border-border bg-surface">
-              <div className="flex items-baseline gap-3 px-4 py-3">
-                <span className="font-mono text-xs tabular-nums text-fg-muted">{formatTicketNumber(ticket.orderIndex)}</span>
-                <span className="text-sm font-medium text-fg">{ticket.title}</span>
-              </div>
-              {(hasNotes || hasQuestions) && (
-                <div className="space-y-2 border-t border-border-subtle px-4 py-3">
-                  {hasNotes && (
-                    <details className="group">
-                      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-fg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg">
-                        <ChevronDown aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-180" />
-                        Шпаргалка
-                      </summary>
-                      <div className="mt-2 text-sm text-fg">
-                        <MarkdownPreview content={ticket.notes} />
-                      </div>
-                    </details>
-                  )}
-                  {hasQuestions && (
-                    <details className="group">
-                      <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-fg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg">
-                        <ChevronDown aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-180" />
-                        Вопросы ({ticket.selfCheckItems.length})
-                      </summary>
-                      <ul className="mt-2 space-y-2">
-                        {ticket.selfCheckItems.map((item) => (
-                          <li key={item.id} className="rounded-lg border border-border-subtle bg-page px-3 py-2">
-                            <p className="text-sm text-fg">{item.question}</p>
-                            {item.answer && <p className="mt-1 text-sm text-fg-secondary">{item.answer}</p>}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
+      {exam.tickets.length === 0 ? (
+        <p role="status" className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-fg-secondary">
+          В этом экзамене пока нет билетов.
+        </p>
+      ) : (
+        <ol className="space-y-2">
+          {exam.tickets.map((ticket) => {
+            const hasNotes = ticket.notes.trim().length > 0;
+            const hasQuestions = ticket.selfCheckItems.length > 0;
+            return (
+              <li key={ticket.orderIndex} className="rounded-xl border border-border bg-surface">
+                <div className="flex items-baseline gap-3 px-4 py-3">
+                  <span className="font-mono text-xs tabular-nums text-fg-muted">{formatTicketNumber(ticket.orderIndex)}</span>
+                  <span className="text-sm font-medium text-fg">{ticket.title}</span>
                 </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                {(hasNotes || hasQuestions) && (
+                  <div className="space-y-2 border-t border-border-subtle px-4 py-3">
+                    {hasNotes && (
+                      <details className="group">
+                        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-fg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg">
+                          <ChevronDown aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-180" />
+                          Шпаргалка
+                        </summary>
+                        <div className="mt-2 text-sm text-fg">
+                          <MarkdownPreview content={ticket.notes} />
+                        </div>
+                      </details>
+                    )}
+                    {hasQuestions && (
+                      <details className="group">
+                        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-fg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg">
+                          <ChevronDown aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-180" />
+                          Вопросы ({ticket.selfCheckItems.length})
+                        </summary>
+                        <ul className="mt-2 space-y-2">
+                          {ticket.selfCheckItems.map((item) => (
+                            <li key={item.id} className="rounded-lg border border-border-subtle bg-page px-3 py-2">
+                              <p className="text-sm text-fg">{item.question}</p>
+                              {item.answer && <p className="mt-1 text-sm text-fg-secondary">{item.answer}</p>}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </div>
   );
 }

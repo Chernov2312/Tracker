@@ -3,7 +3,7 @@ import { calculatePassChance, calculateStudyPace } from './index.js';
 
 describe('calculateStudyPace', () => {
   it.each([
-    [10, 10, 5], [10, 10, 0], [10, 10, -5], [0, 0, 5], [0, 0, 0], [0, 0, -5],
+    [10, 10, 5], [10, 10, 0], [10, 10, -5], [10, 12, 5], [0, 0, 5], [0, 0, 0], [0, 0, -5],
   ])('treats a completed or empty exam as completed (%i, %i, %i)', (totalTickets, doneTickets, daysLeft) => {
     expect(calculateStudyPace({ totalTickets, doneTickets, daysLeft })).toEqual({
       remainingTickets: 0, ticketsPerDay: 0, status: 'completed',
@@ -27,7 +27,7 @@ describe('calculateStudyPace', () => {
 
 describe('calculatePassChance', () => {
   it.each([
-    [0, 0, 0], [3, 0, 0], [2, 2, 100], [3, 1, 33], [3, 2, 67], [6, 1, 17], [4, 1, 25],
+    [0, 0, 0], [3, 0, 0], [2, 2, 100], [2, 5, 100], [3, 1, 33], [3, 2, 67], [6, 1, 17], [4, 1, 25],
   ])('returns %i/%i as the rounded chance', (totalTickets, doneTickets, percent) => {
     const input = Object.freeze({ totalTickets, doneTickets });
     expect(calculatePassChance(input)).toBe(percent);

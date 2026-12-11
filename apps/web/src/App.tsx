@@ -474,6 +474,15 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     },
   });
 
+  const resetExamViewMutations = () => {
+    updateTicketMutation.reset();
+    updateTicketContentMutation.reset();
+    generateAiNotesMutation.reset();
+    generateAiQuestionsMutation.reset();
+    enableShareMutation.reset();
+    disableShareMutation.reset();
+  };
+
   const openLoginForShare = () => {
     if (!shareToken) return;
     returnPathRef.current = `/share/${encodeURIComponent(shareToken)}`;
@@ -586,6 +595,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           tickets={examTickets}
           accessToken={accessToken}
           onBack={() => {
+            updateTicketMutation.reset();
             setRouletteSession(null);
             requestAnimationFrame(() => rouletteButtonRef.current?.focus());
           }}
@@ -818,8 +828,8 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               href="/"
               onClick={(event) => {
                 event.preventDefault();
+                resetExamViewMutations();
                 setRouletteSession(null);
-                updateTicketContentMutation.reset();
                 setSelectedTicketId(null);
                 navigate(status === 'authenticated' ? '/' : '/login');
               }}
@@ -837,7 +847,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   <button
                     type="button"
                     onClick={() => {
-                      updateTicketContentMutation.reset();
+                      resetExamViewMutations();
                       setRouletteSession(null);
                       setSelectedTicketId(null);
                     }}
@@ -850,7 +860,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 )}
               </span>
             )}
-            {status === 'authenticated' && activeTicketSummary && (
+            {status === 'authenticated' && !shareToken && activeTicketSummary && (
               <>
                 <span aria-hidden="true" className="text-fg-muted">
                   /
@@ -860,7 +870,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 </span>
               </>
             )}
-            {status === 'authenticated' && rouletteActive && (
+            {status === 'authenticated' && !shareToken && rouletteActive && (
               <span className="hidden items-center gap-2 sm:flex">
                 <span aria-hidden="true" className="text-fg-muted">/</span>
                 <span className="text-xs text-fg">Рулетка</span>
@@ -881,10 +891,12 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   exams={exams}
                   activeExamId={activeExamId}
                   onSelect={(examId) => {
+                    resetExamViewMutations();
                     setRouletteSession(null);
                     setAddTicketsTarget(null);
                     setSelectedExamId(examId);
                     setSelectedTicketId(null);
+                    if (shareToken) navigate('/');
                   }}
                 />
                 <button
@@ -921,10 +933,12 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onClose={() => setCreateDialogOpen(false)}
         accessToken={accessToken}
         onCreated={(created) => {
+          resetExamViewMutations();
           setRouletteSession(null);
           setAddTicketsTarget(null);
           setSelectedExamId(created.id);
           setSelectedTicketId(null);
+          if (shareToken) navigate('/');
           void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
         }}
       />
