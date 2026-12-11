@@ -86,7 +86,7 @@ export function ShareExamMenu({ shareToken, pending, error, onEnable, onDisable 
         <div
           role="dialog"
           aria-label="Публичная ссылка"
-          className="animate-enter absolute right-0 top-full z-20 mt-1.5 w-72 rounded-lg border border-border bg-surface p-3 shadow-lg"
+          className="animate-enter absolute left-0 top-full z-20 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-surface p-3 shadow-lg sm:left-auto sm:right-0"
         >
           <div className="flex items-center justify-between gap-3">
             <label htmlFor={switchId} className="text-xs font-medium text-fg">
@@ -100,14 +100,14 @@ export function ShareExamMenu({ shareToken, pending, error, onEnable, onDisable 
               aria-checked={enabled}
               disabled={pending}
               onClick={() => (enabled ? onDisable() : onEnable())}
-              className={`relative h-5 w-9 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:opacity-60 ${
-                enabled ? 'bg-cta' : 'bg-surface-muted'
+              className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:opacity-60 ${
+                enabled ? 'border-transparent bg-cta' : 'border-border bg-surface-muted'
               }`}
             >
               <span
                 aria-hidden="true"
-                className={`absolute top-0.5 size-4 rounded-full bg-surface shadow-sm transition-transform ${
-                  enabled ? 'translate-x-4' : 'translate-x-0.5'
+                className={`absolute left-0.5 top-0.5 size-3.5 rounded-full bg-surface shadow-sm transition-transform ${
+                  enabled ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
             </button>

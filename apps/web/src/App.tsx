@@ -839,7 +839,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               Сессия
             </a>
             {status === 'authenticated' && !shareToken && activeExam && (
-              <span className={rouletteActive ? 'hidden min-w-0 items-center gap-2 sm:flex' : 'contents'}>
+              <span className="hidden min-w-0 items-center gap-2 sm:flex">
                 <span aria-hidden="true" className="text-fg-muted">
                   /
                 </span>
@@ -878,7 +878,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {status !== 'authenticated' && (
               <span role="status" className="text-xs font-normal text-fg-muted">
                 {healthStatus[health.status]}
@@ -902,7 +902,8 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 <button
                   type="button"
                   onClick={() => setCreateDialogOpen(true)}
-                  className="spring-btn inline-flex items-center gap-1 rounded-md bg-cta px-2.5 py-1 text-xs font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+                  aria-label="Новый экзамен"
+                  className="spring-btn inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-cta px-2.5 py-1 text-xs font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
                   <span className="hidden sm:inline">Новый экзамен</span>

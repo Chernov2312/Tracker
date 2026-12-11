@@ -129,7 +129,7 @@ export function ExamTrackerPage({
           {exam.title}
         </h1>
         {(onEditExam || onDeleteExam || onEnableShare || onOpenRoulette) && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             {onOpenRoulette && (
               <button
                 ref={rouletteButtonRef}
@@ -336,10 +336,24 @@ export function ExamTrackerPage({
       )}
 
       {visibleTickets.length === 0 ? (
-        <div className="rounded-xl border border-border bg-surface px-6 py-10 text-center text-sm text-fg-secondary">
-          {tickets.length === 0
-            ? 'В этом экзамене пока нет билетов.'
-            : 'По выбранному фильтру билетов не найдено.'}
+        <div className="space-y-3 rounded-xl border border-border bg-surface px-6 py-10 text-center text-sm text-fg-secondary">
+          <p>
+            {tickets.length === 0
+              ? 'В этом экзамене пока нет билетов.'
+              : 'По выбранному фильтру билетов не найдено.'}
+          </p>
+          {tickets.length > 0 && (filter !== 'all' || query.trim().length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFilter('all');
+                setQuery('');
+              }}
+              className="spring-btn rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+            >
+              Сбросить фильтр
+            </button>
+          )}
         </div>
       ) : viewMode === 'list' ? (
         <ul className="divide-y divide-border-subtle rounded-xl border border-border bg-surface">
