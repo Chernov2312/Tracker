@@ -31,6 +31,7 @@ function renderWorkspace({ pending = false, empty = false } = {}) {
     if (url === '/api/health') return Response.json({ ok: true });
     if (url === '/api/auth/refresh') return Response.json({ accessToken: 'token' });
     if (url === '/api/auth/me') return Response.json({ user });
+    if (url === '/api/ai/status') return Response.json({ enabled: false, provider: 'disabled', remainingToday: 0, dailyLimit: 0 });
     if (url === '/api/auth/logout') return new Response(null, { status: 204 });
     if (url === '/api/exams') return Response.json({ exams: [exam, otherExam] });
     if (url === `/api/exams/${exam.id}/tickets` && init?.method === 'POST') {
@@ -60,7 +61,7 @@ describe('app ticket append flow', () => {
     const { user, fetchMock } = renderWorkspace();
     await screen.findByText('Изученный билет');
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
-    await user.click(screen.getByRole('tab', { name: 'Готов' }));
+    await user.click(screen.getByRole('tab', { name: /^Готов/ }));
     await user.click(screen.getByRole('button', { name: 'Добавить билеты' }));
     await user.type(screen.getByLabelText('Список билетов'), 'Вопрос 42) Новый вопрос');
     expect(screen.getByText('#07')).toBeTruthy();
@@ -68,7 +69,7 @@ describe('app ticket append flow', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('67'));
     expect(screen.queryByText('Новый вопрос')).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'Все' }));
+    await user.click(screen.getByRole('tab', { name: /^Все/ }));
     expect(screen.getByText('Новый вопрос')).toBeTruthy();
     expect(screen.getByText('2/3')).toBeTruthy();
     const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST' && !String(init?.body).includes('password'));

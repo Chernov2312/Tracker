@@ -112,23 +112,23 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
   }
 
   return (
-    <section className="animate-enter mx-auto w-full max-w-sm rounded-xl border border-zinc-200 bg-white p-6">
+    <section className="animate-enter mx-auto w-full max-w-sm rounded-xl border border-border bg-surface p-6">
       <div className="mb-6">
-        <h2 className="text-xl font-semibold tracking-tight text-zinc-950">Вход</h2>
-        <p className="mt-1 text-sm text-zinc-500">
+        <h2 className="text-xl font-semibold tracking-tight text-fg">Вход</h2>
+        <p className="mt-1 text-sm text-fg-secondary">
           Войдите в аккаунт, чтобы открыть свои экзамены и прогресс подготовки.
         </p>
       </div>
 
       <form noValidate onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="login-email" className="block text-sm font-medium text-zinc-950">
+          <label htmlFor="login-email" className="block text-sm font-medium text-fg">
             Электронная почта
           </label>
           <div className="relative mt-1.5">
             <Mail
               aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-muted"
             />
             <input
               id="login-email"
@@ -141,26 +141,26 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
               onBlur={() => handleBlur('email')}
               aria-invalid={Boolean(errors.email)}
               aria-describedby={errors.email ? 'login-email-error' : undefined}
-              className={`w-full rounded-lg border bg-white py-2 pl-9 pr-3 text-sm text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
-                errors.email ? 'border-red-500' : 'border-zinc-200 hover:border-zinc-300'
+              className={`w-full rounded-lg border bg-surface-elevated py-2 pl-9 pr-3 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                errors.email ? 'border-danger-solid' : 'border-border hover:border-fg-muted'
               }`}
             />
           </div>
           {errors.email && (
-            <p id="login-email-error" role="alert" className="mt-1.5 text-xs text-red-600">
+            <p id="login-email-error" role="alert" className="mt-1.5 text-xs text-danger-fg">
               {errors.email}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="login-password" className="block text-sm font-medium text-zinc-950">
+          <label htmlFor="login-password" className="block text-sm font-medium text-fg">
             Пароль
           </label>
           <div className="relative mt-1.5">
             <Lock
               aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-muted"
             />
             <input
               id="login-password"
@@ -173,15 +173,15 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
               onBlur={() => handleBlur('password')}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? 'login-password-error' : undefined}
-              className={`w-full rounded-lg border bg-white py-2 pl-9 pr-10 text-sm text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
-                errors.password ? 'border-red-500' : 'border-zinc-200 hover:border-zinc-300'
+              className={`w-full rounded-lg border bg-surface-elevated py-2 pl-9 pr-10 text-sm text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg ${
+                errors.password ? 'border-danger-solid' : 'border-border hover:border-fg-muted'
               }`}
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-fg-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
             >
               {showPassword ? (
                 <EyeOff aria-hidden="true" className="size-4" />
@@ -191,7 +191,7 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
             </button>
           </div>
           {errors.password && (
-            <p id="login-password-error" role="alert" className="mt-1.5 text-xs text-red-600">
+            <p id="login-password-error" role="alert" className="mt-1.5 text-xs text-danger-fg">
               {errors.password}
             </p>
           )}
@@ -200,7 +200,7 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
         {mutation.isError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+            className="flex items-start gap-2 rounded-lg border border-danger-bd bg-danger-bg px-3 py-2 text-xs text-danger-fg"
           >
             <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
             <span>{mutation.error.message}</span>
@@ -210,7 +210,7 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
         <button
           type="submit"
           disabled={mutation.isPending}
-          className="spring-btn flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+          className="spring-btn flex w-full items-center justify-center gap-2 rounded-lg bg-cta px-4 py-2.5 text-sm font-medium text-cta-fg hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
         >
           {mutation.isPending && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
           {mutation.isPending ? 'Входим…' : 'Войти'}
@@ -218,7 +218,7 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
       </form>
 
       {onNavigateRegister && (
-        <p className="mt-5 text-center text-xs text-zinc-500">
+        <p className="mt-5 text-center text-xs text-fg-secondary">
           Нет аккаунта?{' '}
           <a
             href="/register"
@@ -226,7 +226,7 @@ export function LoginForm({ onSuccess, onNavigateRegister }: LoginFormProps) {
               event.preventDefault();
               onNavigateRegister();
             }}
-            className="font-medium text-zinc-950 underline underline-offset-4 hover:text-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950"
+            className="font-medium text-fg underline underline-offset-4 hover:text-fg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
           >
             Зарегистрироваться
           </a>

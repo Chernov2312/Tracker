@@ -1,47 +1,128 @@
 @import 'tailwindcss';
 
-@theme {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+@theme inline {
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-page: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-fg: var(--text);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+  --color-cta: var(--cta-bg);
+  --color-cta-fg: var(--cta-fg);
+  --color-cta-hover: var(--cta-hover);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-bd: var(--danger-bd);
+  --color-danger-solid: var(--danger-solid);
+  --color-danger-solid-hover: var(--danger-solid-hover);
 }
 
 :root {
+  color-scheme: light;
+
+  --bg: #F4F0E8;
   --surface: #FBF9F5;
   --surface-elevated: #FFFFFF;
   --surface-muted: #EAE4D9;
   --border: #DDD6C8;
+  --border-subtle: #E8E2D6;
   --text: #1C1917;
   --text-secondary: #57524B;
+  --text-muted: #7D776E;
   --cta-bg: #1C1917;
   --cta-fg: #FBF9F5;
   --cta-hover: #2F2B28;
+
+  --st-not-dot: #A8A29E;
+  --st-not-bg: #EAE4D9;
+  --st-not-fg: #57524B;
+  --st-not-bd: #DDD6C8;
+
+  --st-prog-dot: #2563EB;
+  --st-prog-bg: #E8F0FE;
+  --st-prog-fg: #1D4ED8;
+  --st-prog-bd: #BFDBFE;
+
+  --st-rep-dot: #D97706;
+  --st-rep-bg: #FEF3DC;
+  --st-rep-fg: #B45309;
+  --st-rep-bd: #FDE0A6;
+
+  --st-done-dot: #059669;
+  --st-done-bg: #E4F5EC;
+  --st-done-fg: #047857;
+  --st-done-bd: #B7E4CE;
+
+  --danger-bg: #FEF2F2;
+  --danger-fg: #B91C1C;
+  --danger-bd: #FECACA;
+  --danger-solid: #DC2626;
+  --danger-solid-hover: #B91C1C;
+
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 html.dark {
+  color-scheme: dark;
+
+  --bg: #1D1D1C;
   --surface: #262422;
   --surface-elevated: #2F2D2A;
   --surface-muted: #2F2D2A;
   --border: #3A3733;
+  --border-subtle: #2E2B28;
   --text: #F3EFE8;
   --text-secondary: #B8B2A8;
+  --text-muted: #857F77;
   --cta-bg: #F5F2EC;
   --cta-fg: #1D1D1C;
   --cta-hover: #E5DFD5;
+
+  --st-not-dot: #857F77;
+  --st-not-bg: #2B2926;
+  --st-not-fg: #B8B2A8;
+  --st-not-bd: #3D3935;
+
+  --st-prog-dot: #7AA2F7;
+  --st-prog-bg: #2B2926;
+  --st-prog-fg: #E6E1D9;
+  --st-prog-bd: #3D3935;
+
+  --st-rep-dot: #E5A952;
+  --st-rep-bg: #2B2926;
+  --st-rep-fg: #E6E1D9;
+  --st-rep-bd: #3D3935;
+
+  --st-done-dot: #5CB88A;
+  --st-done-bg: #2B2926;
+  --st-done-fg: #E6E1D9;
+  --st-done-bd: #3D3935;
+
+  --danger-bg: #2E1F1F;
+  --danger-fg: #FCA5A5;
+  --danger-bd: #5C2B2B;
+  --danger-solid: #DC2626;
+  --danger-solid-hover: #EF4444;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .add-tickets-dialog.animate-enter {
-    animation: none;
-  }
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  transition:
+    background-color 220ms ease,
+    color 220ms ease;
+  -webkit-font-smoothing: antialiased;
+}
 
-  .add-tickets-dialog .spring-btn,
-  .add-tickets-dialog .spring-btn:active:not(:disabled),
-  .add-tickets-trigger.spring-btn,
-  .add-tickets-trigger.spring-btn:active:not(:disabled) {
-    transition: none;
-    transform: none;
-  }
+.topbar-glass {
+  background-color: color-mix(in srgb, var(--bg) 88%, transparent);
 }
 
 @keyframes popIn {
@@ -64,7 +145,8 @@ html.dark {
     transform 160ms var(--spring),
     background-color 150ms ease,
     border-color 150ms ease,
-    color 150ms ease;
+    color 150ms ease,
+    opacity 150ms ease;
 }
 
 .spring-btn:active:not(:disabled) {
@@ -73,4 +155,18 @@ html.dark {
 
 .spring-bar {
   transition: width 460ms var(--spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .animate-enter,
+  .spring-btn,
+  .spring-bar {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .spring-btn:active:not(:disabled) {
+    transform: none;
+  }
 }

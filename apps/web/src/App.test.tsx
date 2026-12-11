@@ -20,6 +20,7 @@ describe('App', () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('Проверяем подключение');
     expect(html).toContain('Проверяем сессию');
+    expect(html).toContain('Переключить на тёмную тему');
   });
 
   it('redirects unauthenticated users on private routes to the login form', () => {
