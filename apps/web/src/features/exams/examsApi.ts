@@ -3,7 +3,11 @@ import {
   AiStatusResponseSchema,
   type AiTicketResponse,
   AiTicketResponseSchema,
+  CopySharedExamResponseSchema,
   type ExamDto,
+  type SharedExamResponse,
+  SharedExamResponseSchema,
+  ShareTokenResponseSchema,
   type TicketDetails,
   TicketDetailsSchema,
   type TicketDto,
@@ -16,8 +20,15 @@ import {
 } from '@tracker/shared';
 
 export interface ExamDetailsResponse {
-  exam: ExamDto;
+  exam: ExamDto & { shareToken: string | null };
   tickets: TicketDto[];
+}
+
+export class AuthRequiredError extends Error {
+  constructor() {
+    super('Войдите, чтобы скопировать экзамен.');
+    this.name = 'AuthRequiredError';
+  }
 }
 
 function authHeaders(accessToken: string | null, includeJson = false): Record<string, string> {
@@ -90,10 +101,19 @@ export async function fetchExamDetails(
   }
 
   const body = (await response.json().catch(() => null)) as
-    | { exam?: ExamDto; tickets?: TicketDto[]; id?: string; title?: string; examDate?: string; userId?: string; createdAt?: string }
+    | {
+        exam?: ExamDto & { shareToken?: string | null };
+        tickets?: TicketDto[];
+        id?: string;
+        title?: string;
+        examDate?: string;
+        userId?: string;
+        createdAt?: string;
+        shareToken?: string | null;
+      }
     | null;
 
-  const exam = body?.exam ?? (body?.id ? (body as ExamDto) : null);
+  const exam = body?.exam ?? (body?.id ? (body as ExamDto & { shareToken?: string | null }) : null);
   if (!exam) {
     throw new Error('Некорректный ответ сервера.');
   }
@@ -101,8 +121,9 @@ export async function fetchExamDetails(
   const tickets = Array.isArray(body?.tickets)
     ? [...body.tickets].sort((a, b) => a.orderIndex - b.orderIndex)
     : [];
+  const shareToken = exam.shareToken ?? null;
 
-  return { exam, tickets };
+  return { exam: { ...exam, shareToken }, tickets };
 }
 
 export async function updateTicketStatus(
@@ -370,6 +391,95 @@ export async function generateTicketAiNotes(
   });
 
   return handleAiGenerationResponse(response);
+}
+
+export async function fetchSharedExam(token: string, signal?: AbortSignal): Promise<SharedExamResponse> {
+  const response = await fetch(`/api/share/${encodeURIComponent(token)}`, {
+    credentials: 'same-origin',
+    signal,
+  });
+
+  if (response.status === 404) {
+    throw new Error('Ссылка недействительна или доступ закрыт.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось открыть экзамен по ссылке.');
+  }
+
+  const parsed = SharedExamResponseSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data;
+}
+
+export async function enableExamShare(examId: string, accessToken: string | null): Promise<string> {
+  const response = await fetch(`/api/exams/${encodeURIComponent(examId)}/share`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (response.status === 404) {
+    throw new Error('Экзамен не найден.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось включить ссылку.');
+  }
+
+  const parsed = ShareTokenResponseSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data.shareToken;
+}
+
+export async function disableExamShare(examId: string, accessToken: string | null): Promise<void> {
+  const response = await fetch(`/api/exams/${encodeURIComponent(examId)}/share`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+  });
+
+  if (response.status === 401) {
+    throw new Error('Сессия истекла. Войдите в аккаунт заново.');
+  }
+  if (response.status === 404) {
+    throw new Error('Экзамен не найден.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось выключить ссылку.');
+  }
+}
+
+export async function copySharedExam(token: string, accessToken: string | null): Promise<string> {
+  const response = await fetch(`/api/share/${encodeURIComponent(token)}/copy`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: authHeaders(accessToken),
+  });
+
+  if (response.status === 401) {
+    throw new AuthRequiredError();
+  }
+  if (response.status === 404) {
+    throw new Error('Ссылка недействительна или доступ закрыт.');
+  }
+  if (!response.ok) {
+    throw new Error('Не удалось скопировать экзамен.');
+  }
+
+  const parsed = CopySharedExamResponseSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) {
+    throw new Error('Некорректный ответ сервера.');
+  }
+
+  return parsed.data.examId;
 }
 
 export async function generateTicketAiQuestions(
