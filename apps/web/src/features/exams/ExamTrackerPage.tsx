@@ -1,6 +1,7 @@
 import type { ExamDto, TicketDto, TicketStatus } from '@tracker/shared';
 import { Calendar, ChevronRight, Clock, LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ShareExamMenu } from './ShareExamMenu.js';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
 import {
@@ -22,6 +23,11 @@ interface ExamTrackerPageProps {
   onDeleteExam?: () => void;
   onAddTickets?: () => void;
   onDeleteTicket?: (ticket: TicketDto) => void;
+  shareToken?: string | null;
+  sharePending?: boolean;
+  shareError?: string | null;
+  onEnableShare?: () => void;
+  onDisableShare?: () => void;
 }
 
 const FILTER_TABS: { value: TicketFilter; label: string }[] = [
@@ -52,6 +58,11 @@ export function ExamTrackerPage({
   onDeleteExam,
   onAddTickets,
   onDeleteTicket,
+  shareToken = null,
+  sharePending = false,
+  shareError = null,
+  onEnableShare,
+  onDisableShare,
 }: ExamTrackerPageProps) {
   const [filter, setFilter] = useState<TicketFilter>(initialFilter);
   const [query, setQuery] = useState('');
@@ -102,8 +113,17 @@ export function ExamTrackerPage({
         <h1 className="text-balance text-3xl font-bold tracking-tight text-fg">
           {exam.title}
         </h1>
-        {(onEditExam || onDeleteExam) && (
-          <div className="flex shrink-0 items-center gap-2">
+        {(onEditExam || onDeleteExam || onEnableShare) && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {onEnableShare && onDisableShare && (
+              <ShareExamMenu
+                shareToken={shareToken}
+                pending={sharePending}
+                error={shareError}
+                onEnable={onEnableShare}
+                onDisable={onDisableShare}
+              />
+            )}
             {onEditExam && (
               <button
                 type="button"

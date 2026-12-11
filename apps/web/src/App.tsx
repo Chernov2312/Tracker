@@ -21,12 +21,17 @@ import { DeleteExamDialog } from './features/exams/DeleteExamDialog.js';
 import { EditExamDialog } from './features/exams/EditExamDialog.js';
 import { ExamTrackerPage } from './features/exams/ExamTrackerPage.js';
 import {
+  AuthRequiredError,
+  copySharedExam,
   deleteExam,
   deleteTicket,
+  disableExamShare,
+  enableExamShare,
   type ExamDetailsResponse,
   fetchAiStatus,
   fetchExamDetails,
   fetchExams,
+  fetchSharedExam,
   fetchTicketDetails,
   generateTicketAiNotes,
   generateTicketAiQuestions,
@@ -37,6 +42,7 @@ import {
 } from './features/exams/examsApi.js';
 import { ThemeToggle } from './features/theme/ThemeToggle.js';
 import { useTheme } from './features/theme/useTheme.js';
+import { SharedExamPage } from './features/share/SharedExamPage.js';
 import { DeleteTicketDialog } from './features/tickets/DeleteTicketDialog.js';
 import { TicketPage } from './features/tickets/TicketPage.js';
 
@@ -57,6 +63,16 @@ function getBrowserPath(fallback = '/'): string {
     return fallback;
   }
   return window.location.pathname || fallback;
+}
+
+function shareTokenFromPath(path: string): string | null {
+  const match = /^\/share\/([^/]+)$/.exec(path);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
 }
 
 function ExamSwitcher({
@@ -142,6 +158,8 @@ function ExamSwitcher({
 
 function AppContent({ initialPath }: { initialPath?: string }) {
   const [path, setPath] = useState<string>(() => initialPath ?? getBrowserPath());
+  const returnPathRef = useRef<string | null>(null);
+  const shareToken = shareTokenFromPath(path);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -397,15 +415,91 @@ function AppContent({ initialPath }: { initialPath?: string }) {
   const isAuthPage = path === '/login' || path === '/register';
 
   useEffect(() => {
-    if (status === 'unauthenticated' && !isAuthPage) {
+    if (status === 'unauthenticated' && !isAuthPage && !shareToken) {
       navigate('/login', { replace: true });
     } else if (status === 'authenticated' && isAuthPage) {
-      navigate('/', { replace: true });
+      const next = returnPathRef.current ?? '/';
+      returnPathRef.current = null;
+      navigate(next, { replace: true });
     }
-  }, [status, isAuthPage, navigate]);
+  }, [status, isAuthPage, shareToken, navigate]);
+
+  const sharedExamQuery = useQuery({
+    queryKey: ['shared-exam', shareToken],
+    enabled: Boolean(shareToken),
+    queryFn: ({ signal }) => fetchSharedExam(shareToken!, signal),
+  });
+
+  const enableShareMutation = useMutation({
+    mutationFn: (examId: string) => enableExamShare(examId, accessToken),
+    onSuccess: (token, examId) => {
+      queryClient.setQueryData<ExamDetailsResponse>(['exam', examId, accessToken], (current) =>
+        current ? { ...current, exam: { ...current.exam, shareToken: token } } : current,
+      );
+    },
+  });
+
+  const disableShareMutation = useMutation({
+    mutationFn: (examId: string) => disableExamShare(examId, accessToken),
+    onSuccess: (_data, examId) => {
+      queryClient.setQueryData<ExamDetailsResponse>(['exam', examId, accessToken], (current) =>
+        current ? { ...current, exam: { ...current.exam, shareToken: null } } : current,
+      );
+    },
+  });
+
+  const copySharedMutation = useMutation({
+    mutationFn: (token: string) => copySharedExam(token, accessToken),
+    onSuccess: async (examId) => {
+      setSelectedExamId(examId);
+      setSelectedTicketId(null);
+      await queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
+      navigate('/');
+    },
+    onError: async (error) => {
+      if (error instanceof AuthRequiredError && shareToken) {
+        returnPathRef.current = `/share/${encodeURIComponent(shareToken)}`;
+        await logout();
+        navigate('/login');
+      }
+    },
+  });
+
+  const openLoginForShare = () => {
+    if (!shareToken) return;
+    returnPathRef.current = `/share/${encodeURIComponent(shareToken)}`;
+    navigate('/login');
+  };
+
+  const finishAuth = (payload: { accessToken: string; user?: UserDto | null }) => {
+    setSession({ accessToken: payload.accessToken, user: payload.user ?? null });
+    const next = returnPathRef.current ?? '/';
+    returnPathRef.current = null;
+    navigate(next, { replace: true });
+  };
 
   let pageContent;
-  if (status === 'loading') {
+  if (shareToken) {
+    const copyError = copySharedMutation.isError && !(copySharedMutation.error instanceof AuthRequiredError)
+      ? copySharedMutation.error.message
+      : null;
+    pageContent = (
+      <SharedExamPage
+        exam={sharedExamQuery.data ?? null}
+        isLoading={sharedExamQuery.isLoading}
+        error={sharedExamQuery.isError ? sharedExamQuery.error.message : null}
+        isCopying={copySharedMutation.isPending}
+        copyError={copyError}
+        onCopy={() => {
+          if (status !== 'authenticated' || !accessToken) {
+            openLoginForShare();
+            return;
+          }
+          copySharedMutation.mutate(shareToken);
+        }}
+      />
+    );
+  } else if (status === 'loading') {
     pageContent = (
       <div
         role="status"
@@ -625,6 +719,23 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             deleteExamMutation.reset();
             setDeleteDialogOpen(true);
           }}
+          shareToken={details?.exam.shareToken ?? null}
+          sharePending={enableShareMutation.isPending || disableShareMutation.isPending}
+          shareError={
+            enableShareMutation.isError
+              ? enableShareMutation.error.message
+              : disableShareMutation.isError
+                ? disableShareMutation.error.message
+                : null
+          }
+          onEnableShare={() => {
+            disableShareMutation.reset();
+            if (activeExamId) enableShareMutation.mutate(activeExamId);
+          }}
+          onDisableShare={() => {
+            enableShareMutation.reset();
+            if (activeExamId) disableShareMutation.mutate(activeExamId);
+          }}
           onAddTickets={() => setAddTicketsTarget({ examId: activeExam.id, accessToken })}
           onDeleteTicket={(ticket) => {
             deleteTicketMutation.reset();
@@ -646,8 +757,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             onNavigateLogin={() => navigate('/login')}
             onSuccess={(payload) => {
               if (payload.accessToken) {
-                setSession({ accessToken: payload.accessToken, user: payload.user });
-                navigate('/', { replace: true });
+                finishAuth({ accessToken: payload.accessToken, user: payload.user });
               }
             }}
           />
@@ -655,8 +765,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           <LoginForm
             onNavigateRegister={() => navigate('/register')}
             onSuccess={(payload) => {
-              setSession({ accessToken: payload.accessToken, user: payload.user });
-              navigate('/', { replace: true });
+              finishAuth(payload);
             }}
           />
         )}
@@ -688,7 +797,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               <BookOpen aria-hidden="true" className="size-4 text-fg-muted" />
               Сессия
             </a>
-            {status === 'authenticated' && activeExam && (
+            {status === 'authenticated' && !shareToken && activeExam && (
               <>
                 <span aria-hidden="true" className="text-fg-muted">
                   /

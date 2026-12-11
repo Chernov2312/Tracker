@@ -45,6 +45,16 @@ describe('App', () => {
     expect(html).toContain('Создать аккаунт');
   });
 
+  it('keeps a public share link open without a session', () => {
+    const html = renderApp({
+      initialPath: '/share/public-token-public-token',
+      initialAuthStatus: 'unauthenticated',
+    });
+
+    expect(html).toContain('Открываем экзамен');
+    expect(html).not.toContain('id="login-email"');
+  });
+
   it('renders the protected workspace, create exam button, and logout button for authenticated users', () => {
     const html = renderApp({
       initialPath: '/',
