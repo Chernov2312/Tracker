@@ -33,7 +33,6 @@ export function EditExamDialog({
     }
     // Intentionally sync only when dialog opens or switches to another exam,
     // so background refetches do not wipe unsaved edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, exam?.id]);
 
   useEffect(() => {
