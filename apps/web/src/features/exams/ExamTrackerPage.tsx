@@ -1,6 +1,6 @@
 import { calculateStudyPace, type ExamDto, type TicketDto, type TicketStatus } from '@tracker/shared';
-import { Calendar, ChevronRight, Clock, LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, ChevronRight, Clock, Dices, LayoutGrid, List, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { type Ref, useEffect, useMemo, useRef, useState } from 'react';
 import { ShareExamMenu } from './ShareExamMenu.js';
 import { TicketStatusBadge } from './TicketStatusBadge.js';
 import { TICKET_STATUS_LIST } from './ticketStatusConfig.js';
@@ -19,6 +19,8 @@ interface ExamTrackerPageProps {
   updateError?: string | null;
   onStatusChange: (ticketId: string, nextStatus: TicketStatus) => void;
   onOpenTicket?: (ticketId: string) => void;
+  onOpenRoulette?: () => void;
+  rouletteButtonRef?: Ref<HTMLButtonElement>;
   onEditExam?: () => void;
   onDeleteExam?: () => void;
   onAddTickets?: () => void;
@@ -54,6 +56,8 @@ export function ExamTrackerPage({
   updateError = null,
   onStatusChange,
   onOpenTicket,
+  onOpenRoulette,
+  rouletteButtonRef,
   onEditExam,
   onDeleteExam,
   onAddTickets,
@@ -124,8 +128,19 @@ export function ExamTrackerPage({
         <h1 className="text-balance text-3xl font-bold tracking-tight text-fg">
           {exam.title}
         </h1>
-        {(onEditExam || onDeleteExam || onEnableShare) && (
+        {(onEditExam || onDeleteExam || onEnableShare || onOpenRoulette) && (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {onOpenRoulette && (
+              <button
+                ref={rouletteButtonRef}
+                type="button"
+                onClick={onOpenRoulette}
+                className="spring-btn inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-fg-secondary hover:bg-surface-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              >
+                <Dices aria-hidden="true" className="size-3.5" />
+                Рулетка билетов
+              </button>
+            )}
             {onEnableShare && onDisableShare && (
               <ShareExamMenu
                 shareToken={shareToken}

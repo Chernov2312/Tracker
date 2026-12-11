@@ -161,6 +161,7 @@ body {
   body,
   .animate-enter,
   .spring-btn,
+  .roulette-track,
   .spring-bar {
     animation: none !important;
     transition: none !important;
