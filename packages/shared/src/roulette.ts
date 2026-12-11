@@ -1,6 +1,6 @@
 import type { TicketDto } from './schemas.js';
 
-export type RoulettePoolMode = 'all' | 'unlearned' | 'repeat';
+export type RoulettePoolMode = 'all' | 'unfinished' | 'repeat';
 
 export interface RouletteDraw<T> {
   selected: T[];

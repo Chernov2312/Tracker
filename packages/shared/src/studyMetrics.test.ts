@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculatePassChance, calculateStudyPace, type TicketStatus } from './index.js';
+import { calculatePassChance, calculateStudyPace } from './index.js';
 
 describe('calculateStudyPace', () => {
   it.each([
@@ -20,23 +20,17 @@ describe('calculateStudyPace', () => {
     [10, 3, 3, 7, 3], [10, 4, 3, 6, 2], [10, 8, 50, 2, 1], [10, 0, 1, 10, 10],
   ])('calculates the daily workload with upward rounding (%i, %i, %i)', (totalTickets, doneTickets, daysLeft, remainingTickets, ticketsPerDay) => {
     const input = Object.freeze({ totalTickets, doneTickets, daysLeft });
-    expect(calculateStudyPace(input)).toEqual({ remainingTickets, ticketsPerDay, status: 'on_track' });
+    expect(calculateStudyPace(input)).toEqual({ remainingTickets, ticketsPerDay, status: 'normal' });
     expect(input).toEqual({ totalTickets, doneTickets, daysLeft });
   });
 });
 
 describe('calculatePassChance', () => {
-  it.each<{ statuses: TicketStatus[]; percent: number }>([
-    { statuses: [], percent: 0 },
-    { statuses: ['not_started', 'in_progress', 'repeat'], percent: 0 },
-    { statuses: ['done', 'done'], percent: 100 },
-    { statuses: ['done', 'not_started', 'repeat'], percent: 33 },
-    { statuses: ['done', 'done', 'in_progress'], percent: 67 },
-    { statuses: ['done', 'not_started', 'not_started', 'repeat', 'repeat', 'in_progress'], percent: 17 },
-    { statuses: ['done', 'not_started', 'repeat', 'in_progress'], percent: 25 },
-  ])('returns $percent percent for $statuses', ({ statuses, percent }) => {
-    const tickets = Object.freeze(statuses.map(status => Object.freeze({ status })));
-    expect(calculatePassChance(tickets)).toBe(percent);
-    expect(tickets.map(t => t.status)).toEqual(statuses);
+  it.each([
+    [0, 0, 0], [3, 0, 0], [2, 2, 100], [3, 1, 33], [3, 2, 67], [6, 1, 17], [4, 1, 25],
+  ])('returns %i/%i as the rounded chance', (totalTickets, doneTickets, percent) => {
+    const input = Object.freeze({ totalTickets, doneTickets });
+    expect(calculatePassChance(input)).toBe(percent);
+    expect(input).toEqual({ totalTickets, doneTickets });
   });
 });

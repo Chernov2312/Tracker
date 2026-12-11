@@ -19,14 +19,14 @@
 - `daysLeft` — целое число, включая ноль и отрицательные значения.
 - RNG возвращает значение в `[0, 1)`; `count: 1 | 2`.
 - Последний оставшийся билет выдаётся отдельно, новый цикл начинается позже.
-- Не менять UI, API, БД или модули задач 43/45.
+- UI меняется только для бейджа темпа и использования shared-формулы процентов; API/БД и тренажёр 45 вне задачи.
 - Ветка `hack_tm3-44-study-roulette` от main; коммиты `hack_tm3-44: <type>: <description>`.
 
 ## Review Focus
 
 - Завершённый или пустой экзамен получает completed даже после даты экзамена.
 - Процент — доля done во всём экзамене, а не вероятность готовой пары.
-- Фильтр unlearned включает только not_started/in_progress, исключая repeat.
+- Фильтр unfinished включает только not_started/in_progress, исключая repeat.
 - Замороженные массивы и объекты не изменяются; тип и поля билетов сохраняются.
 - Последовательные вытягивания исчерпывают пул без пропусков и повторов.
 
@@ -36,11 +36,11 @@
 изменить `packages/shared/src/index.ts` для публичных экспортов.
 
 **Interfaces:** `StudyPaceInput { totalTickets; doneTickets; daysLeft }` и
-`StudyPace { remainingTickets; ticketsPerDay; status: 'completed' | 'urgent' | 'on_track' }`;
+`StudyPace { remainingTickets; ticketsPerDay; status: 'completed' | 'urgent' | 'normal' }`;
 `calculateStudyPace(input: StudyPaceInput): StudyPace`;
-`calculatePassChance(tickets: readonly Pick<TicketDto, 'status'>[]): number`.
+`calculatePassChance(input: Pick<StudyPaceInput, 'totalTickets' | 'doneTickets'>): number`.
 
-- [x] Написать тесты completed/urgent/on_track, округления темпа вверх,
+- [x] Написать тесты completed/urgent/normal, округления темпа вверх,
   пустого экзамена и процентов 0/100/33/67, неизменности входа.
 - [x] RED: `npm test -w @tracker/shared -- src/studyMetrics.test.ts`.
   Expected: отсутствие экспортов calculateStudyPace/calculatePassChance.
@@ -52,7 +52,7 @@
 **Files:** создать `packages/shared/src/roulette.ts` и `roulette.test.ts`;
 изменить `packages/shared/src/index.ts`.
 
-**Interfaces:** `RoulettePoolMode = 'all' | 'unlearned' | 'repeat'`;
+**Interfaces:** `RoulettePoolMode = 'all' | 'unfinished' | 'repeat'`;
 `buildRoulettePool<T extends Pick<TicketDto, 'id' | 'status'>>(tickets: readonly T[], mode: RoulettePoolMode): T[]`;
 `RouletteDraw<T> { selected: T[]; remaining: T[] }`;
 `drawRouletteTickets<T>(pool: readonly T[], count: 1 | 2, random: () => number): RouletteDraw<T>`.
@@ -108,3 +108,41 @@
 - В описании WIP PR и комментарии задачи эти пункты перечислены явно.
 - Автоматическая привязка задачи к PR вернула HTTP 500 при валидации sfera.task.
   Сам PR создан и проверен в списке PR, дубликат не создавался; ссылка есть в задаче.
+
+### Task 4: Завершить DoD Сферы в существующем PR #233 (разрешено 2026-12-11)
+
+**Files:** studyMetrics.ts/test, roulette.ts/test в packages/shared;
+apps/web/src/features/exams/ExamTrackerPage.tsx, ExamStudyPace.test.tsx и trackerMetrics.ts;
+specs/hack_tm3-44-study-roulette.md, specs/003-sprint2.md.
+
+**Interfaces:** status normal; filter unfinished; calculatePassChance({ totalTickets, doneTickets }).
+
+- [x] Обновить тесты контракта (normal/unfinished/счётчики); запустить RED:
+  `npm test -w @tracker/shared -- src/studyMetrics.test.ts src/roulette.test.ts`.
+  Expected: прежняя реализация не соответствует новым ожиданиям.
+- [x] Исправить общие функции и добиться GREEN той же командой.
+- [x] Добавить UI-тесты темпа: округление, фильтр, срочные даты, completed, пустой
+  экзамен, изменение props и обе темы. RED: тестовому бейджу не соответствует UI.
+- [x] Вывести бейдж около даты и использовать calculatePassChance в trackerMetrics.
+  GREEN: `npm test -w @tracker/web -- src/features/exams/ExamTrackerPage.test.tsx src/features/exams/trackerMetrics.test.ts`.
+- [x] Проверить UI через web-design-guidelines и браузер в обеих темах/mobile;
+  выполнить авторское ревью diff без сабагентов.
+- [x] Прогнать typecheck/build/test, lint файлов задачи и git diff --check;
+  общий lint запускать с отдельным отчётом по известной ошибке main.
+- [ ] Закоммитить и запушить доработки; обновить заголовок и описание PR #233,
+  исправив повреждённую кодировку описания; добавить итоговый комментарий в задачу.
+- [ ] После подтверждения DoD перевести задачу в done и запросить независимое ревью.
+
+## Завершение реализации (2026-12-11)
+
+- В ветку интегрирован актуальный main f58f01c, включая уже принятый PR #234.
+- Все WIP-пункты реализованы: normal, unfinished, вероятность по счётчикам,
+  бейдж темпа рядом с датой в обеих темах; спецификации обновлены.
+- Свежие typecheck/build проходят, полный набор тестов 191/191:
+  shared 73, api 40, web 78. ESLint файлов задачи и diff-check проходят.
+- Общий lint сохраняет известную ошибку main EditExamDialog.tsx:36.
+- Native Edge с mock API: normal/urgent/completed/empty, обе темы,
+  desktop/mobile, фильтр/поиск, PATCH статуса и даты — PASS; скриншоты просмотрены.
+- Бейдж использует исходные токены DESIGN.md. Для пустого/завершённого экзамена
+  выбраны правдивые подписи вместо численного нулевого темпа.
+- Выполнено отдельное авторское ревью diff; существенных замечаний нет.

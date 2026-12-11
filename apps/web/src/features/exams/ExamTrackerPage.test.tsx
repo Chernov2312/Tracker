@@ -103,4 +103,19 @@ describe('ExamTrackerPage', () => {
     expect(html).toContain('Удалить экзамен Матанализ');
     expect(html).toContain('Удалить');
   });
+
+  it('renders the share control in the exam header', () => {
+    const html = renderToStaticMarkup(
+      <ExamTrackerPage
+        exam={exam}
+        tickets={tickets}
+        onStatusChange={() => undefined}
+        shareToken={null}
+        onEnableShare={() => undefined}
+        onDisableShare={() => undefined}
+      />,
+    );
+
+    expect(html).toContain('Поделиться');
+  });
 });

@@ -13,7 +13,7 @@ const tickets = Object.freeze(fixtures.map(ticket => Object.freeze(ticket)));
 describe('buildRoulettePool', () => {
   it.each<{ mode: RoulettePoolMode; ids: string[] }>([
     { mode: 'all', ids: ['a', 'b', 'c', 'd', 'e'] },
-    { mode: 'unlearned', ids: ['a', 'b'] },
+    { mode: 'unfinished', ids: ['a', 'b'] },
     { mode: 'repeat', ids: ['c'] },
   ])('builds the $mode pool preserving order, fields, and source objects', ({ mode, ids }) => {
     const pool = buildRoulettePool(tickets, mode);
@@ -23,12 +23,12 @@ describe('buildRoulettePool', () => {
     expectTypeOf(pool).toEqualTypeOf<(typeof tickets)[number][]>();
   });
 
-  it.each<RoulettePoolMode>(['all', 'unlearned', 'repeat'])('handles an empty %s pool', mode => {
+  it.each<RoulettePoolMode>(['all', 'unfinished', 'repeat'])('handles an empty %s pool', mode => {
     expect(buildRoulettePool(Object.freeze([]), mode)).toEqual([]);
   });
 
   it('returns an empty result if no tickets match and does not change the source', () => {
-    expect(buildRoulettePool(tickets.slice(3), 'unlearned')).toEqual([]);
+    expect(buildRoulettePool(tickets.slice(3), 'unfinished')).toEqual([]);
     expect(buildRoulettePool(tickets.slice(3), 'repeat')).toEqual([]);
     expect(tickets).toEqual(fixtures);
   });
@@ -100,11 +100,11 @@ describe('drawRouletteTickets', () => {
   });
 
   it('can start a new cycle using the latest statuses without retaining hidden history', () => {
-    const oldPool = buildRoulettePool(tickets, 'unlearned');
+    const oldPool = buildRoulettePool(tickets, 'unfinished');
     const result = drawRouletteTickets(oldPool, 2, () => 0);
     expect(result.remaining).toEqual([]);
     const updatedTickets = tickets.map(ticket => ticket.id === 'a' ? { ...ticket, status: 'done' as const } : ticket);
-    const nextPool = buildRoulettePool(updatedTickets, 'unlearned');
+    const nextPool = buildRoulettePool(updatedTickets, 'unfinished');
     expect(nextPool.map(ticket => ticket.id)).toEqual(['b']);
     expect(drawRouletteTickets(nextPool, 2, () => 0).selected.map(ticket => ticket.id)).toEqual(['b']);
     expect(oldPool.map(ticket => ticket.id)).toEqual(['a', 'b']);

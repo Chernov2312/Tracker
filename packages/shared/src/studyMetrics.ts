@@ -1,5 +1,3 @@
-import type { TicketDto } from './schemas.js';
-
 export interface StudyPaceInput {
   totalTickets: number;
   doneTickets: number;
@@ -9,7 +7,7 @@ export interface StudyPaceInput {
 export interface StudyPace {
   remainingTickets: number;
   ticketsPerDay: number;
-  status: 'completed' | 'urgent' | 'on_track';
+  status: 'completed' | 'urgent' | 'normal';
 }
 
 /** Counts are nonnegative integers with done <= total; daysLeft is a signed integer. */
@@ -21,11 +19,10 @@ export function calculateStudyPace({ totalTickets, doneTickets, daysLeft }: Stud
   if (daysLeft <= 0) {
     return { remainingTickets, ticketsPerDay: remainingTickets, status: 'urgent' };
   }
-  return { remainingTickets, ticketsPerDay: Math.ceil(remainingTickets / daysLeft), status: 'on_track' };
+  return { remainingTickets, ticketsPerDay: Math.ceil(remainingTickets / daysLeft), status: 'normal' };
 }
 
-export function calculatePassChance(tickets: readonly Pick<TicketDto, 'status'>[]): number {
-  if (tickets.length === 0) return 0;
-  const doneTickets = tickets.filter(ticket => ticket.status === 'done').length;
-  return Math.round((doneTickets / tickets.length) * 100);
+/** Counts follow the same domain as StudyPaceInput; an empty exam has zero chance. */
+export function calculatePassChance({ totalTickets, doneTickets }: Pick<StudyPaceInput, 'totalTickets' | 'doneTickets'>): number {
+  return totalTickets === 0 ? 0 : Math.round((doneTickets / totalTickets) * 100);
 }
