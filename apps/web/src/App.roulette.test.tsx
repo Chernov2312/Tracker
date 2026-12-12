@@ -133,4 +133,14 @@ describe('app roulette flow', () => {
     const trigger = await screen.findByRole('button', { name: 'Рулетка билетов' });
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
+
+  it('clears a failed roulette rating error when returning to the exam page', async () => {
+    renderWorkspace({ failFirst: true });
+    await openRoulette();
+    spinAndGrade();
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'К экзамену' }));
+    await screen.findByRole('button', { name: 'Рулетка билетов' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

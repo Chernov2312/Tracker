@@ -66,7 +66,7 @@ export function RoulettePage({ exam, tickets, accessToken, onBack, onRate }: Rou
     if (spinLock.current || gradeLock.current || pool.length === 0) return;
     const freshCycle = available.length === 0;
     const { selected } = drawRouletteTickets(freshCycle ? pool : available, count, Math.random);
-    const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animate = !(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false);
     spinLock.current = animate;
     setSpinning(animate);
     setUsedIds(new Set([...(freshCycle ? [] : usedIds), ...selected.map(ticket => ticket.id)]));
@@ -151,7 +151,11 @@ export function RoulettePage({ exam, tickets, accessToken, onBack, onRate }: Rou
       {spinning && <p role="status" className="text-sm text-fg-secondary">Выбираем билет…</p>}
       {round && !spinning && (
         <>
-          {round.requestedCount === 2 && round.selected.length === 1 && <p className="text-sm text-fg-secondary">В этом цикле остался один билет.</p>}
+          {round.requestedCount === 2 && round.selected.length === 1 && (
+            <p className="text-sm text-fg-secondary">
+              {pool.length === 1 ? 'В выбранном пуле только один билет.' : 'В этом цикле остался один билет.'}
+            </p>
+          )}
           <PreparationTimer key={round.id} />
           <section aria-label="Выпавшие билеты" className="space-y-4">
             <p role="status" className="sr-only">Выпали: {round.selected.map(ticket => ticket.title).join('; ')}</p>

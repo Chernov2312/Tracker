@@ -474,6 +474,15 @@ function AppContent({ initialPath }: { initialPath?: string }) {
     },
   });
 
+  const resetExamViewMutations = () => {
+    updateTicketMutation.reset();
+    updateTicketContentMutation.reset();
+    generateAiNotesMutation.reset();
+    generateAiQuestionsMutation.reset();
+    enableShareMutation.reset();
+    disableShareMutation.reset();
+  };
+
   const openLoginForShare = () => {
     if (!shareToken) return;
     returnPathRef.current = `/share/${encodeURIComponent(shareToken)}`;
@@ -586,6 +595,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
           tickets={examTickets}
           accessToken={accessToken}
           onBack={() => {
+            updateTicketMutation.reset();
             setRouletteSession(null);
             requestAnimationFrame(() => rouletteButtonRef.current?.focus());
           }}
@@ -818,8 +828,8 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               href="/"
               onClick={(event) => {
                 event.preventDefault();
+                resetExamViewMutations();
                 setRouletteSession(null);
-                updateTicketContentMutation.reset();
                 setSelectedTicketId(null);
                 navigate(status === 'authenticated' ? '/' : '/login');
               }}
@@ -829,7 +839,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
               Сессия
             </a>
             {status === 'authenticated' && !shareToken && activeExam && (
-              <span className={rouletteActive ? 'hidden min-w-0 items-center gap-2 sm:flex' : 'contents'}>
+              <span className="hidden min-w-0 items-center gap-2 sm:flex">
                 <span aria-hidden="true" className="text-fg-muted">
                   /
                 </span>
@@ -837,7 +847,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   <button
                     type="button"
                     onClick={() => {
-                      updateTicketContentMutation.reset();
+                      resetExamViewMutations();
                       setRouletteSession(null);
                       setSelectedTicketId(null);
                     }}
@@ -850,7 +860,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 )}
               </span>
             )}
-            {status === 'authenticated' && activeTicketSummary && (
+            {status === 'authenticated' && !shareToken && activeTicketSummary && (
               <>
                 <span aria-hidden="true" className="text-fg-muted">
                   /
@@ -860,7 +870,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                 </span>
               </>
             )}
-            {status === 'authenticated' && rouletteActive && (
+            {status === 'authenticated' && !shareToken && rouletteActive && (
               <span className="hidden items-center gap-2 sm:flex">
                 <span aria-hidden="true" className="text-fg-muted">/</span>
                 <span className="text-xs text-fg">Рулетка</span>
@@ -868,7 +878,7 @@ function AppContent({ initialPath }: { initialPath?: string }) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {status !== 'authenticated' && (
               <span role="status" className="text-xs font-normal text-fg-muted">
                 {healthStatus[health.status]}
@@ -881,16 +891,19 @@ function AppContent({ initialPath }: { initialPath?: string }) {
                   exams={exams}
                   activeExamId={activeExamId}
                   onSelect={(examId) => {
+                    resetExamViewMutations();
                     setRouletteSession(null);
                     setAddTicketsTarget(null);
                     setSelectedExamId(examId);
                     setSelectedTicketId(null);
+                    if (shareToken) navigate('/');
                   }}
                 />
                 <button
                   type="button"
                   onClick={() => setCreateDialogOpen(true)}
-                  className="spring-btn inline-flex items-center gap-1 rounded-md bg-cta px-2.5 py-1 text-xs font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+                  aria-label="Новый экзамен"
+                  className="spring-btn inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-cta px-2.5 py-1 text-xs font-medium text-cta-fg hover:bg-cta-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                 >
                   <Plus aria-hidden="true" className="size-3.5" />
                   <span className="hidden sm:inline">Новый экзамен</span>
@@ -921,10 +934,12 @@ function AppContent({ initialPath }: { initialPath?: string }) {
         onClose={() => setCreateDialogOpen(false)}
         accessToken={accessToken}
         onCreated={(created) => {
+          resetExamViewMutations();
           setRouletteSession(null);
           setAddTicketsTarget(null);
           setSelectedExamId(created.id);
           setSelectedTicketId(null);
+          if (shareToken) navigate('/');
           void queryClient.invalidateQueries({ queryKey: ['exams', accessToken] });
         }}
       />
